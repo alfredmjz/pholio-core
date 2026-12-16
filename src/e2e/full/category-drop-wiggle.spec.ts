@@ -1,3 +1,4 @@
+import { settle } from "@/e2e/support/settle";
 import { test, expect, openDialog, SIGNED_OUT } from "@/e2e/fixtures";
 import { signInNewUser } from "@/e2e/support/users";
 
@@ -9,6 +10,7 @@ test("dropping a category animates only the dropped row", async ({ page }, testI
 	test.slow();
 	await signInNewUser(page, "drop-wiggle");
 
+	await settle(page);
 	await page.goto("/allocations");
 	const setup = page.getByRole("dialog");
 	await expect(setup.getByText("Start blank")).toBeVisible({ timeout: 20_000 });

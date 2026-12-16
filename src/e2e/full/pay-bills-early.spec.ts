@@ -1,3 +1,4 @@
+import { settle } from "@/e2e/support/settle";
 import { test, expect, openDialog, uniqueName } from "@/e2e/fixtures";
 
 // Paying bills early records every one today, so a bill due next month still lands in this
@@ -6,6 +7,7 @@ test("paying two bills early records both today", async ({ page }, testInfo) => 
 	test.slow();
 	const name = uniqueName("E2E Gym", testInfo.project.name);
 
+	await settle(page);
 	await page.goto("/recurring");
 	const addBill = page.getByRole("dialog", { name: "Add Recurring Expense" });
 	await openDialog(page.getByRole("button", { name: /Add recurring/i }), addBill);
@@ -27,9 +29,11 @@ test("paying two bills early records both today", async ({ page }, testInfo) => 
 	await payEarly.getByRole("button", { name: /Pay \$90\.00/ }).click();
 	await expect(page.getByText("Paid 2 bills early")).toBeVisible();
 	// Only the bill due this month counts toward it; next month's is counted when it comes due.
+	await settle(page);
 	await page.reload();
 	await expect(billRow.getByText("1 of 1 paid this month")).toBeVisible();
 
+	await settle(page);
 	await page.goto("/allocations");
 	await expect(page.getByText(name).filter({ visible: true })).toHaveCount(2, { timeout: 20_000 });
 });

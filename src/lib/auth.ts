@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Logger } from "@/lib/logger";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
-import type { User } from "@supabase/supabase-js";
+import type { Member as User } from "@/lib/neon/identity";
 import { getProfileRow, type UserProfile } from "@/lib/getUserProfile";
 import { sampleProfile } from "@/mock-data/profile";
 import { isSampleDataMode } from "@/lib/demo-mode.server";
@@ -20,9 +20,6 @@ export interface AuthResult {
 const mockUser: User = {
 	id: sampleProfile.id,
 	email: sampleProfile.email,
-	app_metadata: {},
-	user_metadata: {},
-	aud: "authenticated",
 	created_at: sampleProfile.created_at,
 };
 

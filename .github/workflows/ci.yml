@@ -29,7 +29,7 @@ jobs:
         working-directory: ./src
         run: bun run build
 
-  # End-to-end suite (docs/e2e-testing-spec.md) against a local Supabase
+  # End-to-end suite (docs/e2e-testing-spec.md) against isolated PostgreSQL
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -49,25 +49,36 @@ jobs:
         working-directory: ./src
         run: bunx playwright install --with-deps chromium webkit
 
-      # signing_keys.json is gitignored; generate a throwaway key for this run.
-      - name: Generate local JWT signing key
-        working-directory: ./src
+      - name: Start disposable PostgreSQL with pgTAP
         run: |
-          echo "[]" > ../supabase/signing_keys.json
-          bunx supabase gen signing-key --algorithm ES256 --append --workdir ..
+          docker run -d --name pholio-ci -p 127.0.0.1:55432:5432 -e POSTGRES_DB=pholio_ci -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-bookworm
+          docker exec pholio-ci sh -ec 'apt-get update -qq && apt-get install -y postgresql-16-pgtap'
+          docker exec pholio-ci psql -U postgres -d pholio_ci -c 'CREATE ROLE neondb_owner'
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pholio_ci -f neon/install.sql
+          docker exec pholio-ci psql -U postgres -d pholio_ci -v ON_ERROR_STOP=1 -c 'ALTER ROLE pholio_gateway LOGIN; ALTER ROLE pholio_identity LOGIN'
 
-      - name: Start local Supabase
-        working-directory: ./src
-        run: bunx supabase start --workdir .. -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,supavisor
-
-      # Database calculation tests (supabase/tests, pgTAP)
       - name: Database tests
-        working-directory: ./src
-        run: bun run test:db
+        shell: pwsh
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "55432"
+          PGDATABASE: pholio_ci
+          PGUSER: postgres
+        run: ./neon/test-db.ps1
 
       - name: Run E2E suite
         working-directory: ./src
-        run: bun run e2e
+        env:
+          PHOLIO_TEST_PROJECT: local-ci
+          PHOLIO_DIRECT: "true"
+          POSTGREST_URL: http://127.0.0.1:55875
+          PGRST_DB_URI: postgres://pholio_gateway@127.0.0.1:55432/pholio_ci
+          IDENTITY_DATABASE_URL: postgres://pholio_identity@127.0.0.1:55432/pholio_ci
+        run: |
+          export DEMO_SESSION_SECRET="$(openssl rand -hex 32)"
+          bun scripts/neon-mail.ts &
+          trap 'kill "$!"' EXIT
+          bun run e2e
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
@@ -83,6 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     permissions:
+      contents: read
       pull-requests: write
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -100,15 +112,19 @@ jobs:
         run: bun add -g vercel
 
       - name: Pull Vercel Environment
-        run: vercel pull --yes --environment=preview --token=$VERCEL_TOKEN
+        env:
+          PREVIEW_BRANCH: ${{ github.head_ref }}
+        run: vercel pull --yes --environment=preview --git-branch="$PREVIEW_BRANCH" --token="$VERCEL_TOKEN"
 
       - name: Build Preview
         run: vercel build --token=$VERCEL_TOKEN
 
       - name: Deploy Preview
         id: deploy
+        env:
+          PREVIEW_BRANCH: ${{ github.head_ref }}
         run: |
-          url=$(vercel deploy --prebuilt --token=$VERCEL_TOKEN)
+          url=$(vercel deploy --prebuilt --target=preview --meta "githubCommitRef=$PREVIEW_BRANCH" --token="$VERCEL_TOKEN")
           echo "url=$url" >> $GITHUB_OUTPUT
 
       - name: Comment Preview URL

@@ -1,9 +1,9 @@
 import { Logger } from "@/lib/logger";
 
 const RESEND_URL = "https://api.resend.com/emails";
-// The local Supabase's inbox, where its sign-in emails land too (http://127.0.0.1:54324).
+// The local server's inbox, where its sign-in emails land too (http://127.0.0.1:54324).
 const MAILPIT_SEND_URL = "http://127.0.0.1:54324/api/v1/send";
-// The sender verified in Resend for the sign-in emails (supabase/config.toml).
+// The sender verified in Resend for the sign-in emails.
 const FROM = { name: "Pholio", email: "noreply@pholio.ca" };
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -16,11 +16,11 @@ export interface OutgoingEmail {
 
 export type SendResult = { sent: true } | { sent: false; reason: "not_configured" | "failed" };
 
-/** Against the local Supabase, email without a Resend key goes to its Mailpit inbox instead. */
+/** Against the local server, email without a Resend key goes to its Mailpit inbox instead. */
 function usesLocalInbox(): boolean {
 	if (process.env.RESEND_API_KEY) return false;
 	try {
-		return LOCAL_HOSTS.has(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname);
+		return LOCAL_HOSTS.has(new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "").hostname);
 	} catch {
 		return false;
 	}
@@ -34,14 +34,14 @@ export function isEmailConfigured(): boolean {
 export function emailNotConfiguredMessage(): string {
 	return process.env.NODE_ENV === "production"
 		? "Email isn't set up on this server yet."
-		: "Email isn't set up: add RESEND_API_KEY to src/.env.local, or use the local Supabase, whose emails land in Mailpit.";
+		: "Email isn't set up: add RESEND_API_KEY to src/.env.local, or use the local server, whose emails land in Mailpit.";
 }
 
 async function post(url: string, init: RequestInit, label: string): Promise<SendResult> {
 	try {
 		const response = await fetch(url, init);
 		if (!response.ok) {
-			Logger.error(`${label} rejected an email`, { status: response.status, body: await response.text() });
+			Logger.error(`${label} rejected an email`, { status: response.status });
 			return { sent: false, reason: "failed" };
 		}
 		return { sent: true };
@@ -52,6 +52,16 @@ async function post(url: string, init: RequestInit, label: string): Promise<Send
 }
 
 export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
+	const recipient = process.env.PHOLIO_DEV_RECIPIENT;
+	if (
+		(process.env.VERCEL_ENV === "preview" && !recipient) ||
+		(recipient && email.to.toLowerCase() !== recipient.toLowerCase())
+	) {
+		return { sent: false, reason: "not_configured" };
+	}
+	if (process.env.PHOLIO_TEST_PROJECT && !process.env.RESEND_API_KEY && !email.to.endsWith("@pholio.test")) {
+		return { sent: false, reason: "not_configured" };
+	}
 	const apiKey = process.env.RESEND_API_KEY;
 
 	if (apiKey) {

@@ -12,12 +12,10 @@ export const DEMO_SESSION_COOKIE = "pholio_demo_session";
 const DEMO_AUDIENCE = "pholio-demo";
 
 /**
- * Secret used to sign demo sessions. Prefer a dedicated secret; fall back to
- * the server-only Supabase secret so demo mode works without extra setup.
- * When neither is configured the demo is unavailable.
+ * Secret used to sign demo sessions. Use a dedicated secret.
  */
 function getSecret(): Uint8Array | null {
-	const value = process.env.DEMO_SESSION_SECRET ?? process.env.SUPABASE_SECRET_KEY;
+	const value = process.env.DEMO_SESSION_SECRET;
 	return value ? new TextEncoder().encode(value) : null;
 }
 

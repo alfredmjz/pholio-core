@@ -90,10 +90,11 @@ jobs:
 
   # Preview deployment - only for PRs to main
   preview:
-    if: github.base_ref == 'main' && github.head_ref != 'codex/neon'
+    if: github.base_ref == 'main'
     runs-on: ubuntu-latest
     needs: build
     permissions:
+      contents: read
       pull-requests: write
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -111,15 +112,19 @@ jobs:
         run: bun add -g vercel
 
       - name: Pull Vercel Environment
-        run: vercel pull --yes --environment=preview --token=$VERCEL_TOKEN
+        env:
+          PREVIEW_BRANCH: ${{ github.head_ref }}
+        run: vercel pull --yes --environment=preview --git-branch="$PREVIEW_BRANCH" --token="$VERCEL_TOKEN"
 
       - name: Build Preview
         run: vercel build --token=$VERCEL_TOKEN
 
       - name: Deploy Preview
         id: deploy
+        env:
+          PREVIEW_BRANCH: ${{ github.head_ref }}
         run: |
-          url=$(vercel deploy --prebuilt --token=$VERCEL_TOKEN)
+          url=$(vercel deploy --prebuilt --target=preview --meta "githubCommitRef=$PREVIEW_BRANCH" --token="$VERCEL_TOKEN")
           echo "url=$url" >> $GITHUB_OUTPUT
 
       - name: Comment Preview URL

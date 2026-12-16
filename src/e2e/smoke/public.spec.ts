@@ -1,16 +1,12 @@
-import { createClient } from "@supabase/supabase-js";
+import { adminClient } from "@/e2e/support/neon";
 import { test, expect, expectNoHorizontalScroll, SIGNED_OUT } from "@/e2e/fixtures";
-import { loadLocalSupabase } from "@/e2e/support/local-supabase";
 import { hashIdentifier, normalizeEmail } from "@/lib/magic-link-limit";
 
 test.use({ storageState: SIGNED_OUT });
 
 /** Removes a test email's recorded sends, so repeated local runs don't use up the per-IP limit. */
 async function forgetMagicLinkSends(email: string) {
-	const supabase = loadLocalSupabase();
-	const admin = createClient(supabase.url, supabase.secretKey, {
-		auth: { autoRefreshToken: false, persistSession: false },
-	});
+	const admin = adminClient();
 	await admin
 		.from("magic_link_sends")
 		.delete()

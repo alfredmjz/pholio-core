@@ -18,8 +18,24 @@ afterEach(() => {
 });
 
 describe("where email goes", () => {
+	test("a preview requires a permitted recipient before sending", async () => {
+		const request = mock(async () => new Response("{}"));
+		globalThis.fetch = request as unknown as typeof fetch;
+		setEnv({ VERCEL_ENV: "preview", PHOLIO_DEV_RECIPIENT: undefined, RESEND_API_KEY: "re_test" });
+		expect((await sendEmail(email)).sent).toBe(false);
+		expect(request).not.toHaveBeenCalled();
+	});
+	test("development delivery rejects other recipients and keeps personal links out of the test inbox", async () => {
+		const request = mock(async () => new Response("{}"));
+		globalThis.fetch = request as unknown as typeof fetch;
+		setEnv({ RESEND_API_KEY: "re_test", PHOLIO_DEV_RECIPIENT: "allowed@example.invalid" });
+		expect((await sendEmail(email)).sent).toBe(false);
+		setEnv({ RESEND_API_KEY: undefined, PHOLIO_DEV_RECIPIENT: undefined, PHOLIO_TEST_PROJECT: "test" });
+		expect((await sendEmail({ ...email, to: "allowed@example.invalid" })).sent).toBe(false);
+		expect(request).not.toHaveBeenCalled();
+	});
 	test("Resend when a key is set", async () => {
-		setEnv({ RESEND_API_KEY: "re_test", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" });
+		setEnv({ RESEND_API_KEY: "re_test", NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:54321" });
 		const fetchMock = mock(async () => new Response("{}", { status: 200 }));
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -28,7 +44,7 @@ describe("where email goes", () => {
 	});
 
 	test("the local Supabase's Mailpit inbox when there's no key", async () => {
-		setEnv({ RESEND_API_KEY: undefined, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" });
+		setEnv({ RESEND_API_KEY: undefined, NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:54321" });
 		const fetchMock = mock(async () => new Response("{}", { status: 200 }));
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -40,7 +56,7 @@ describe("where email goes", () => {
 	});
 
 	test("nowhere against a hosted Supabase without a key", async () => {
-		setEnv({ RESEND_API_KEY: undefined, NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" });
+		setEnv({ RESEND_API_KEY: undefined, NEXT_PUBLIC_SITE_URL: "https://abc.supabase.co" });
 		const fetchMock = mock(async () => new Response("{}", { status: 200 }));
 		globalThis.fetch = fetchMock as unknown as typeof fetch;
 

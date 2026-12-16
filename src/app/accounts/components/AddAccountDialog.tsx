@@ -66,6 +66,7 @@ export function AddAccountDialog({ open, onOpenChange, onSuccess }: AddAccountDi
 	const [fieldConfig, setFieldConfig] = useState<AccountFieldConfig>({});
 	const [contribution, setContribution] = useState<ContributionRoomFormValues>(EMPTY_CONTRIBUTION_ROOM_VALUES);
 	const [planRooms, setPlanRooms] = useState<ContributionRoomSetting[]>([]);
+	const [loadingRooms, setLoadingRooms] = useState(true);
 	const [feeTerms, setFeeTerms] = useState<FeeTermsFormValues>(EMPTY_FEE_TERMS_VALUES);
 	const [errors, setErrors] = useState<ValidationErrors>({});
 
@@ -90,9 +91,18 @@ export function AddAccountDialog({ open, onOpenChange, onSuccess }: AddAccountDi
 		setContribution(EMPTY_CONTRIBUTION_ROOM_VALUES);
 		setFeeTerms(EMPTY_FEE_TERMS_VALUES);
 		setErrors({});
+		let active = true;
+		setLoadingRooms(true);
 		getContributionRooms()
-			.then(setPlanRooms)
-			.catch(() => setPlanRooms([]));
+			.catch(() => [])
+			.then((rooms) => {
+				if (!active) return;
+				setPlanRooms(rooms);
+				setLoadingRooms(false);
+			});
+		return () => {
+			active = false;
+		};
 	}, [open]);
 
 	const selectedType = allAccountTypes.find((type) => type.id === form.account_type_id);
@@ -246,6 +256,7 @@ export function AddAccountDialog({ open, onOpenChange, onSuccess }: AddAccountDi
 							onFieldConfigChange={setFieldConfig}
 							contribution={contribution}
 							planRooms={planRooms}
+							loadingRooms={loadingRooms}
 							onContributionChange={(changes) => {
 								setContribution((prev) => ({ ...prev, ...changes }));
 								if (errors.contribution_room) setErrors((prev) => ({ ...prev, contribution_room: undefined }));

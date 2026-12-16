@@ -1,5 +1,4 @@
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
-import { loadLocalSupabase } from "@/e2e/support/local-supabase";
 
 test.use({ storageState: SIGNED_OUT });
 
@@ -7,12 +6,10 @@ type MailpitSummary = { ID: string; To: { Address: string }[] };
 
 /**
  * The real email path: submit the login form, open the link from the local Mailpit inbox.
- * Desktop only, because local Supabase allows two auth emails per hour.
+ * The local inbox accepts synthetic addresses only.
  */
-test("sign in with the emailed magic link", async ({ page, baseURL }, testInfo) => {
-	test.skip(testInfo.project.name !== "desktop", "Sends a real email; runs once per suite");
-
-	const { mailpitUrl } = loadLocalSupabase();
+test("sign in with the emailed magic link", async ({ page, baseURL }) => {
+	const mailpitUrl = "http://127.0.0.1:54324";
 	const email = `e2e-mail-${Date.now()}@pholio.test`;
 
 	await page.goto("/login");

@@ -1,7 +1,9 @@
+import { settle } from "@/e2e/support/settle";
 import type { Page } from "@playwright/test";
 import { test, expect, openDialog, uniqueName } from "@/e2e/fixtures";
 
 async function createAccount(page: Page, type: string, name: string, balance: string) {
+	await settle(page);
 	await page.goto("/accounts");
 	const addDialog = page.getByRole("dialog", { name: "Add account" });
 	await openDialog(page.getByRole("button", { name: /Add account/i }), addDialog);
@@ -25,6 +27,7 @@ test("a recurring transfer moves money between two accounts", async ({ page }, t
 	await createAccount(page, "Chequing", from, "1000");
 	await createAccount(page, "Savings", to, "0");
 
+	await settle(page);
 	await page.goto("/recurring");
 	const addDialog = page.getByRole("dialog", { name: "Add Recurring Expense" });
 	await openDialog(page.getByRole("button", { name: /Add recurring/i }), addDialog);
@@ -49,23 +52,33 @@ test("a recurring transfer moves money between two accounts", async ({ page }, t
 	await expect(row).toBeVisible();
 	await row.getByRole("button", { name: "Transfer", exact: true }).click();
 	await expect(page.getByText(`${name} recorded`)).toBeVisible();
+	await settle(page);
 	await page.reload();
 	await expect(row.getByText("1 of 1 done this month")).toBeVisible();
 
+	await settle(page);
 	await page.goto("/accounts");
 	await page.getByRole("link", { name: new RegExp(from) }).click();
+	await expect(page).toHaveURL(/\/accounts\/[\w-]+$/);
 	await expect(page.getByText("$800.00").first()).toBeVisible();
 
+	await settle(page);
 	await page.goto("/accounts");
 	await page.getByRole("link", { name: new RegExp(to) }).click();
 	await expect(page.getByText("$200.00").first()).toBeVisible();
 });
 
 async function createDebt(page: Page, type: string, name: string, balance: string) {
+	await settle(page);
 	await page.goto("/accounts");
 	const addDialog = page.getByRole("dialog", { name: "Add account" });
 	await openDialog(page.getByRole("button", { name: /Add account/i }), addDialog);
-	await addDialog.getByRole("radio", { name: "What you owe" }).click();
+	// Wait for the opening reset and account types before switching to liabilities.
+	await expect(addDialog.getByRole("radio", { name: "Chequing", exact: true })).toBeVisible();
+	await settle(page);
+	const liabilities = addDialog.getByRole("radio", { name: "What you owe" });
+	await liabilities.click();
+	await expect(liabilities).toBeChecked();
 	await addDialog.getByRole("radio", { name: type, exact: true }).click();
 	await addDialog.getByLabel(/Account name/i).fill(name);
 	await addDialog.getByLabel(/Current balance/i).fill(balance);
@@ -86,6 +99,7 @@ test("a recurring payment from a card pays down a line of credit", async ({ page
 	await createDebt(page, "Credit Card", card, "200");
 	await createDebt(page, "Line of Credit", loc, "1000");
 
+	await settle(page);
 	await page.goto("/recurring");
 	const addDialog = page.getByRole("dialog", { name: "Add Recurring Expense" });
 	await openDialog(page.getByRole("button", { name: /Add recurring/i }), addDialog);
@@ -105,11 +119,13 @@ test("a recurring payment from a card pays down a line of credit", async ({ page
 	await row.getByRole("button", { name: "Transfer", exact: true }).click();
 	await expect(page.getByText(`${name} recorded`)).toBeVisible();
 
+	await settle(page);
 	await page.goto("/accounts");
 	await page.getByRole("link", { name: new RegExp(loc) }).click();
 	await expect(page.getByText("$900.00").first()).toBeVisible();
 	await expect(page.getByText(`Payment from ${card}`, { exact: false }).first()).toBeVisible();
 
+	await settle(page);
 	await page.goto("/accounts");
 	await page.getByRole("link", { name: new RegExp(card) }).click();
 	await expect(page.getByText("$300.00").first()).toBeVisible();

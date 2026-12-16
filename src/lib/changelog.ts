@@ -12,6 +12,12 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-sign-in-links",
+		date: "2026-12-16",
+		title: "Updated sign-in emails",
+		items: ["Your sign-in link works once and expires after 15 minutes."],
+	},
+	{
 		id: "2026-11-bills-pay-down-debt",
 		date: "2026-11-16",
 		title: "Bills that pay down a mortgage or loan",

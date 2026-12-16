@@ -66,3 +66,4 @@ supabase/signing_keys.json
 # Claude settings
 .claude/
 docs/
+src/.next-preview/

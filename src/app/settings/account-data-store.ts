@@ -11,7 +11,8 @@ import {
 	remindersFor,
 	type ReminderUser,
 } from "@/lib/reminder-jobs";
-import { createAdminClient } from "@/lib/supabase/server";
+import { identity } from "@/lib/neon/identity";
+import { createAdminClient, deleteIdentity } from "@/lib/supabase/server";
 import { buildFullExportCsv, EXPORT_KINDS, EXPORT_QUERIES, exportFilename, type ExportKind } from "./data-export";
 
 const TEST_EMAILS_PER_DAY = 5;
@@ -57,20 +58,11 @@ function supabaseAccountDataStore({ db, userId }: SupabaseContext): AccountDataS
 		},
 
 		async uploadAvatar(file) {
-			const filePath = `${userId}/${Date.now()}-avatar.png`;
-
-			const { error: uploadError } = await db.storage.from("avatars").upload(filePath, file, {
-				contentType: file.type,
-				upsert: false,
-			});
-			if (uploadError) {
-				Logger.error("Storage upload error", { error: uploadError });
-				throw new ActionError("failed", "Failed to upload image. ensure the 'avatars' bucket exists and is public.");
-			}
-
-			const {
-				data: { publicUrl },
-			} = db.storage.from("avatars").getPublicUrl(filePath);
+			if (file.size > 2 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))
+				throw new ActionError("invalid_input", "Choose a PNG, JPEG or WebP under 2 MB.");
+			const sql = identity();
+			await sql`insert into auth.avatars(user_id,mime,image) values(${userId},${file.type},${Buffer.from(await file.arrayBuffer())}) on conflict(user_id) do update set image=excluded.image,mime=excluded.mime`;
+			const publicUrl = "/api/avatar?v=" + Date.now();
 
 			const { error: updateError } = await db
 				.from("users")
@@ -191,29 +183,9 @@ function supabaseAccountDataStore({ db, userId }: SupabaseContext): AccountDataS
 		},
 
 		async deleteAccount() {
-			// Only this user's own id is ever deleted; the admin client is needed for the login itself.
-			const admin = createAdminClient();
-
-			const { data: files, error: listError } = await admin.storage.from("avatars").list(userId, { limit: 1000 });
-			if (listError) {
-				Logger.error("Could not list avatar files for account deletion", { error: listError });
-				throw new ActionError("failed", "Couldn't delete your account. Nothing was removed.");
-			}
-			if (files && files.length > 0) {
-				const { error: removeError } = await admin.storage
-					.from("avatars")
-					.remove(files.map((file) => `${userId}/${file.name}`));
-				if (removeError) {
-					Logger.error("Could not remove avatar files for account deletion", { error: removeError });
-					throw new ActionError("failed", "Couldn't delete your account. Nothing was removed.");
-				}
-			}
-
-			const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+			const { error: deleteError } = await deleteIdentity(userId);
 			if (deleteError) {
 				Logger.error("Could not delete user", { error: deleteError });
-				// The picture is gone already, so don't leave a broken link to it.
-				await db.from("users").update({ avatar_url: null }).eq("id", userId);
 				throw new ActionError("failed", "Couldn't delete your account. Try again.");
 			}
 

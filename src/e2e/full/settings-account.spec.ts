@@ -1,3 +1,4 @@
+import { settle } from "@/e2e/support/settle";
 import type { Page } from "@playwright/test";
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
 import { adminClient, signInNewUser } from "@/e2e/support/users";
@@ -22,6 +23,7 @@ async function choose(page: Page, label: string, option: RegExp) {
 /** Reopens Settings until the saved value comes back from the server. */
 async function expectSaved(page: Page, label: string, text: string) {
 	await expect(async () => {
+		await settle(page);
 		await page.goto("/settings");
 		await expect(page.getByLabel(label)).toContainText(text, { timeout: 2_000 });
 	}).toPass({ timeout: 20_000 });
@@ -30,6 +32,7 @@ async function expectSaved(page: Page, label: string, text: string) {
 test("the number format and currency apply across the app", async ({ page }) => {
 	await signInNewUser(page, "format");
 
+	await settle(page);
 	await page.goto("/settings#region");
 	await choose(page, "Number and date format", /French \(France\)/);
 	await expectSaved(page, "Number and date format", "French (France)");
@@ -38,6 +41,7 @@ test("the number format and currency apply across the app", async ({ page }) => 
 	await expectSaved(page, "Default currency", "EUR");
 
 	// A new user's net worth is zero, written the French way in euros.
+	await settle(page);
 	await page.goto("/dashboard");
 	await expect(page.getByText(/^0\s€$/).first()).toBeVisible();
 });
@@ -58,6 +62,7 @@ test("the bell's dot shows unread reminders and releases until they're seen", as
 	expect(error, error?.message).toBeNull();
 	await admin.from("users").update({ changelog_seen_at: "2020-01-01T00:00:00Z" }).eq("id", userId);
 
+	await settle(page);
 	await page.goto("/dashboard");
 	const bell = page.getByRole("button", { name: /^Notifications/ }).locator("visible=true");
 	await expect(bell).toHaveAccessibleName("Notifications, unread");
@@ -72,6 +77,7 @@ test("the bell's dot shows unread reminders and releases until they're seen", as
 	await expect(bell).toHaveAccessibleName("Notifications");
 	// Read on the server too, not just in this tab (the save runs in the background).
 	await expect(async () => {
+		await settle(page);
 		await page.reload();
 		await expect(page.getByRole("button", { name: /^Notifications/ }).locator("visible=true")).toHaveAccessibleName(
 			"Notifications",
@@ -103,6 +109,7 @@ test("resetting data empties Pholio and keeps the login and settings", async ({ 
 	expect(error, error?.message).toBeNull();
 	await admin.from("users").update({ full_name: "Reset Tester" }).eq("id", userId);
 
+	await settle(page);
 	await page.goto("/settings#data");
 	await page.getByRole("button", { name: "Reset data" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Reset your data?" });
@@ -118,14 +125,15 @@ test("resetting data empties Pholio and keeps the login and settings", async ({ 
 	expect(count).toBe(0);
 	const { data: profile } = await admin.from("users").select("full_name").eq("id", userId).single();
 	expect(profile?.full_name).toBe("Reset Tester");
+	await settle(page);
 	await page.goto("/settings");
 	await expect(page).toHaveURL(/\/settings/);
 });
 
-test("deleting the account removes the login and signs out", async ({ page }, testInfo) => {
-	test.skip(testInfo.project.name !== "desktop", "Creates and deletes a user; once per suite is enough");
+test("deleting the account removes the login and signs out", async ({ page }) => {
 	const userId = await signInNewUser(page, "delete");
 
+	await settle(page);
 	await page.goto("/settings#data");
 	await page.getByRole("button", { name: "Delete account" }).click();
 	const dialog = page.getByRole("alertdialog", { name: "Delete your account?" });
@@ -138,6 +146,7 @@ test("deleting the account removes the login and signs out", async ({ page }, te
 	const { data } = await adminClient().auth.admin.getUserById(userId);
 	expect(data.user).toBeNull();
 
+	await settle(page);
 	await page.goto("/settings");
 	await expect(page).toHaveURL(/\/login/);
 });

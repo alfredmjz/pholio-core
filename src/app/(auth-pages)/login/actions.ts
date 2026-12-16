@@ -9,13 +9,10 @@ import { DEMO_SESSION_COOKIE, createDemoSession } from "@/lib/demo-session";
 import { getClientIp, limitMessage, normalizeEmail } from "@/lib/magic-link-limit";
 import { claimMagicLinkSend, releaseMagicLinkSend, type MagicLinkClaim } from "@/lib/magic-link-limit.server";
 
-// The email template appends "?token_hash=…&next=…" to this, so it must stay query-free.
-const MAGIC_LINK_REDIRECT_PATH = "/confirm";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type SendMagicLinkResult =
-	| { success: string; retryAfterSeconds: number }
-	| { error: string; retryAfterSeconds?: number };
+	{ success: string; retryAfterSeconds: number } | { error: string; retryAfterSeconds?: number };
 
 /**
  * Sends (or resends) a magic link to the provided email address.
@@ -57,15 +54,7 @@ export async function sendMagicLink(formData: FormData): Promise<SendMagicLinkRe
 		return { error: limitMessage(claim.reason, claim.retryAfterSeconds), retryAfterSeconds: claim.retryAfterSeconds };
 	}
 
-	const origin = requestHeaders.get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
-	const supabase = await createClient();
-	const { error } = await supabase.auth.signInWithOtp({
-		email,
-		options: {
-			emailRedirectTo: `${origin}${MAGIC_LINK_REDIRECT_PATH}`,
-		},
-	});
+	const { error } = await (await createClient()).auth.signInWithOtp({ email });
 
 	if (error) {
 		Logger.error("Magic link send failed", { error });
@@ -89,7 +78,7 @@ export async function sendMagicLink(formData: FormData): Promise<SendMagicLinkRe
 export async function startDemo() {
 	const token = await createDemoSession();
 	if (!token) {
-		Logger.error("Demo session could not be created: set DEMO_SESSION_SECRET or SUPABASE_SECRET_KEY");
+		Logger.error("Demo session could not be created: set DEMO_SESSION_SECRET");
 		return { error: "Demo mode is not available right now." };
 	}
 

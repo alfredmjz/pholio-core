@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestClient as SupabaseClient } from "@supabase/postgrest-js";
 import { enteredStatement, statementLedgerSince, type StatementLedgerRow } from "@/lib/credit-card-statement";
 import { getTodayDateString } from "@/lib/date-utils";
 import { sendEmail } from "@/lib/email";

@@ -28,6 +28,7 @@ interface ContributionRoomFieldsProps {
 	onChange: (changes: Partial<ContributionRoomFormValues>) => void;
 	/** Saved plan rooms, used to prefill the fields when a registered plan is picked. */
 	planRooms: ContributionRoomSetting[];
+	loadingRooms?: boolean;
 	error?: string;
 }
 
@@ -37,7 +38,13 @@ interface ContributionRoomFieldsProps {
  * plans use CRA's published annual limits, so neither is typed in. For TFSA, RRSP, FHSA and
  * RESP the room is shared by every account of that plan.
  */
-export function ContributionRoomFields({ values, onChange, planRooms, error }: ContributionRoomFieldsProps) {
+export function ContributionRoomFields({
+	values,
+	onChange,
+	planRooms,
+	loadingRooms,
+	error,
+}: ContributionRoomFieldsProps) {
 	const selectedPlan = CONTRIBUTION_PLAN_OPTIONS.find((option) => option.value === values.contribution_plan);
 	const isShared = isRegisteredPlan(values.contribution_plan);
 	const planLabel = getContributionPlanLabel(values.contribution_plan || null);
@@ -72,13 +79,14 @@ export function ContributionRoomFields({ values, onChange, planRooms, error }: C
 					<div className="space-y-2">
 						<Label htmlFor="contribution_plan">Plan Type</Label>
 						<Select
+							disabled={loadingRooms}
 							value={values.contribution_plan || undefined}
 							onValueChange={(value) =>
 								onChange(withPlanRoom({ ...values, contribution_plan: value as ContributionPlan }, planRooms))
 							}
 						>
 							<SelectTrigger id="contribution_plan" className="h-10">
-								<SelectValue placeholder="Select a plan" />
+								<SelectValue placeholder={loadingRooms ? "Loading plans…" : "Select a plan"} />
 							</SelectTrigger>
 							<SelectContent>
 								{CONTRIBUTION_PLAN_OPTIONS.map((option) => (

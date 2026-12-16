@@ -1,7 +1,9 @@
+import { settle } from "@/e2e/support/settle";
 import type { Page } from "@playwright/test";
 import { test, expect, openDialog, uniqueName } from "@/e2e/fixtures";
 
 async function createAccount(page: Page, owe: boolean, type: string, name: string, balance: string) {
+	await settle(page);
 	await page.goto("/accounts");
 	const addDialog = page.getByRole("dialog", { name: "Add account" });
 	await openDialog(page.getByRole("button", { name: /Add account/i }), addDialog);
@@ -53,6 +55,7 @@ test("record a payment and a charge on a credit card", async ({ page }, testInfo
 	await expect(page.getByText("$485.00").first()).toBeVisible();
 	await expect(page.getByText("Purchase / Charge").first()).toBeVisible();
 
+	await settle(page);
 	await page.goto("/accounts");
 	await page.getByRole("link", { name: new RegExp(chequing) }).click();
 	await expect(page.getByText("$960.00").first()).toBeVisible();

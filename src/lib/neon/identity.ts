@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import postgres from "postgres";
 import { sendEmail } from "@/lib/email";
+import { Logger } from "@/lib/logger";
 import { signInEmail } from "@/lib/neon/sign-in-email";
 import { siteOrigin } from "@/lib/neon/site-origin";
 
@@ -36,30 +37,45 @@ export async function lookup(value?: string) {
 }
 
 export async function issue(email: string, changeFor: string | null = null) {
-	const origin = siteOrigin();
-	const url = new URL("/confirm", origin);
-	const key = token();
-	url.searchParams.set("token_hash", key);
-	url.searchParams.set("type", "email");
-	url.searchParams.set("next", "/dashboard");
-	const sql = identity();
-	await sql`delete from auth.links where expires<=now()`;
-	await sql`delete from auth.sessions where expires<=now()`;
-	await sql`insert into auth.links(digest,email,change_for) values(${digest(key)},${email.toLowerCase().trim()},${changeFor})`;
-	const subject = "Confirm your Pholio email change";
-	const result = await sendEmail(
-		changeFor
-			? {
-					to: email,
-					subject,
-					text: subject + " " + url.href,
-					html: '<a href="' + url.href + '">' + subject + "</a><p>This link expires in 15 minutes.</p>",
-				}
-			: signInEmail(email, url)
-	);
-	if (!result.sent) {
-		await sql`delete from auth.links where digest=${digest(key)}`;
-		throw Error("Email unavailable");
+	let stage = "site-origin";
+	try {
+		const origin = siteOrigin();
+		const url = new URL("/confirm", origin);
+		const key = token();
+		url.searchParams.set("token_hash", key);
+		url.searchParams.set("type", "email");
+		url.searchParams.set("next", "/dashboard");
+		stage = "identity-config";
+		const sql = identity();
+		stage = "expire-links";
+		await sql`delete from auth.links where expires<=now()`;
+		stage = "expire-sessions";
+		await sql`delete from auth.sessions where expires<=now()`;
+		stage = "create-link";
+		await sql`insert into auth.links(digest,email,change_for) values(${digest(key)},${email.toLowerCase().trim()},${changeFor})`;
+		stage = "delivery";
+		const subject = "Confirm your Pholio email change";
+		const result = await sendEmail(
+			changeFor
+				? {
+						to: email,
+						subject,
+						text: subject + " " + url.href,
+						html: '<a href="' + url.href + '">' + subject + "</a><p>This link expires in 15 minutes.</p>",
+					}
+				: signInEmail(email, url)
+		);
+		if (!result.sent) {
+			await sql`delete from auth.links where digest=${digest(key)}`;
+			throw Error("Email unavailable");
+		}
+	} catch (error) {
+		const code = (error as { code?: unknown } | null)?.code;
+		Logger.error("Sign-in link failure", {
+			stage,
+			code: typeof code === "string" && /^[A-Z0-9_]{2,40}$/.test(code) ? code : "UNKNOWN",
+		});
+		throw new Error("Sign-in unavailable");
 	}
 }
 

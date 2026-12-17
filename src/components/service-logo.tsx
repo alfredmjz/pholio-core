@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect } from "react";
+import { loadLogo, logoUrl } from "@/lib/service-logo";
 import { cn } from "@/lib/utils";
 import { GoogleSheetsIcon } from "@/components/icons/allocation-icons";
 import { LucideProps } from "lucide-react";
@@ -59,104 +60,36 @@ export function ServiceLogo({ name, serviceProvider, domain, className, ...props
 	const logoType = getLogoType();
 
 	// Build logo URL for external logos
-	const guessDomain = domain || (provider ? `${provider}.com` : `${normalizedName.replace(/\s+/g, "")}.com`);
-	const logoDevToken = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN;
-	const logoUrl =
-		logoType === "external" && logoDevToken ? `https://img.logo.dev/${guessDomain}?token=${logoDevToken}` : null;
-
-	// Track loading state for external logos
-	const [imageLoaded, setImageLoaded] = useState(false);
-	const [imageError, setImageError] = useState(false);
-	const imgRef = useRef<HTMLImageElement>(null);
-	const mountedRef = useRef(true);
-
-	// Reset state when the logo URL changes
+	const brand = (provider || normalizedName).replace(/\s+/g, "");
+	const guessDomain = domain || (brand.includes(".") ? brand : `${brand}.com`);
+	const url = logoType === "external" ? logoUrl(guessDomain, process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN) : null;
+	const [image, setImage] = useState<{ url: string; src: string } | null>(null);
 	useEffect(() => {
-		setImageLoaded(false);
-		setImageError(false);
-	}, [logoUrl]);
-
-	// Check if image is already cached/loaded when component mounts or URL changes
-	useEffect(() => {
-		if (!logoUrl) return;
-
-		// Use a small timeout to let the img element render and potentially load from cache
-		const timeoutId = setTimeout(() => {
-			const img = imgRef.current;
-			if (mountedRef.current && img && img.complete && img.naturalWidth > 0) {
-				setImageLoaded(true);
-			}
-		}, 50);
-
-		return () => clearTimeout(timeoutId);
-	}, [logoUrl]);
-
-	// Cleanup on unmount
-	useEffect(() => {
-		mountedRef.current = true;
+		setImage(null);
+		if (!url) return;
+		let active = true;
+		let src: string | undefined;
+		void loadLogo(url).then((blob) => {
+			if (!active || !blob) return;
+			src = URL.createObjectURL(blob);
+			setImage({ url, src });
+		});
 		return () => {
-			mountedRef.current = false;
+			active = false;
+			if (src) URL.revokeObjectURL(src);
 		};
-	}, []);
+	}, [url]);
 
-	const handleImageLoad = useCallback(() => {
-		if (mountedRef.current) {
-			setImageLoaded(true);
-		}
-	}, []);
-
-	const handleImageError = useCallback(() => {
-		if (mountedRef.current) {
-			setImageError(true);
-		}
-	}, []);
-
-	// Props for rendering
 	const size = { width: props.width || 24, height: props.height || 24 };
-
-	// HERO ICONS: Render local SVG icons for known brands
-	if (logoType === "gsheets") {
-		return <GoogleSheetsIcon className={className} {...props} />;
-	}
-
-	// EXTERNAL LOGOS: Use logo.dev API
-	// If no valid URL or error occurred, show fallback
-	if (!logoUrl || imageError) {
+	if (logoType === "gsheets") return <GoogleSheetsIcon className={className} {...props} />;
+	if (!image || image.url !== url) {
 		return (
 			<InitialsFallback name={name} className={className} width={size.width as number} height={size.height as number} />
 		);
 	}
-
-	// Render with hidden probe image and conditional display
 	return (
-		<div className="relative" style={size}>
-			{/* Hidden image to probe loading status - always rendered for external logos */}
-			{/* eslint-disable-next-line @next/next/no-img-element */}
-			<img
-				ref={imgRef}
-				src={logoUrl}
-				alt=""
-				aria-hidden="true"
-				className="absolute opacity-0 pointer-events-none"
-				style={{ width: 1, height: 1, top: 0, left: 0 }}
-				onLoad={handleImageLoad}
-				onError={handleImageError}
-			/>
-
-			{/* Show actual image when loaded, otherwise show fallback */}
-			{imageLoaded ? (
-				<div className={cn("overflow-hidden rounded-full flex items-center justify-center", className)} style={size}>
-					{/* eslint-disable-next-line @next/next/no-img-element */}
-					<img src={logoUrl} alt={name} className="object-contain w-full h-full" />
-				</div>
-			) : (
-				<InitialsFallback
-					name={name}
-					className={className}
-					width={size.width as number}
-					height={size.height as number}
-				/>
-			)}
+		<div className={cn("overflow-hidden rounded-full flex items-center justify-center", className)} style={size}>
+			<img src={image.src} alt={name} className="w-full h-full object-contain" onError={() => setImage(null)} />
 		</div>
 	);
 }

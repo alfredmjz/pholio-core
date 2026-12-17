@@ -12,6 +12,12 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-service-logos",
+		date: "2026-12-16",
+		title: "Service logos",
+		items: ["Recurring bills now show service logos more reliably and fall back to initials when a logo is unavailable."],
+	},
+	{
 		id: "2026-12-sign-in-links",
 		date: "2026-12-16",
 		title: "Updated sign-in emails",

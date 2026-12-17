@@ -11,6 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -18,7 +23,10 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./src
-        run: bun install
+        run: bun install --frozen-lockfile
+
+      - name: Check release outcomes without publishing
+        run: node --test scripts/release.test.mjs
 
       # Runtime calculation tests (src/tests, bun test)
       - name: Unit tests
@@ -36,6 +44,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -43,7 +56,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./src
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Install Playwright browsers
         working-directory: ./src
@@ -102,6 +115,11 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

@@ -22,6 +22,14 @@ export async function cancel(user: string, ticket: string) {
 	});
 	return true;
 }
+export class PairingFailure extends ImportError {
+	constructor(
+		message: string,
+		readonly recovery: "correct" | "restart"
+	) {
+		super(message);
+	}
+}
 export async function verify(user: string, ticket: string, code: string) {
 	const { token, me, state } = JSON.parse(unseal(user, ticket));
 	const expected = String(
@@ -33,11 +41,20 @@ export async function verify(user: string, ticket: string, code: string) {
 	const correct = expected === code;
 	const valid = await asUser(user, async (sql) => {
 		const rows = correct
-			? await sql`delete from handshake_pairings where user_id=${user} and proof=${digest(ticket)} and expires_at>now() and attempts<5 returning user_id`
-			: await sql`update handshake_pairings set attempts=attempts+1 where user_id=${user} and proof=${digest(ticket)} and expires_at>now() and attempts<5 returning user_id`;
-		return rows.length === 1;
+			? await sql`delete from handshake_pairings where user_id=${user} and proof=${digest(ticket)} and expires_at>now() and attempts<5 returning attempts`
+			: await sql`update handshake_pairings set attempts=attempts+1 where user_id=${user} and proof=${digest(ticket)} and expires_at>now() and attempts<5 returning attempts`;
+		return rows[0]?.attempts as number | undefined;
 	});
-	if (!valid) throw new ImportError("Verification expired or used. Cancel and start again.");
-	if (!correct) throw new ImportError("That code does not match. Check the Handshake window.");
-	await synchronize(user, token, me);
+	if (valid === undefined) throw new PairingFailure("Verification expired or already used. Start again.", "restart");
+	if (!correct)
+		throw new PairingFailure(
+			valid >= 5 ? "That code does not match. Start again." : "That code does not match. Check the Handshake window.",
+			valid >= 5 ? "restart" : "correct"
+		);
+	// The proof is consumed before the remote read. A failed read must never offer the same code again.
+	try {
+		await synchronize(user, token, me);
+	} catch {
+		throw new PairingFailure("The first sync failed. Start again to get a new code.", "restart");
+	}
 }

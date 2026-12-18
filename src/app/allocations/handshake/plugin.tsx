@@ -6,50 +6,49 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SettingsSection } from "@/app/settings/components/settings-section";
-import { cancelPairing, configure, startPairing, status, tick } from "./actions";
+import { cancelPairing, configure, startPairing } from "./actions";
+import { useConnection } from "./connection-provider";
 
 export function PluginsSection({ email, origin, sample }: { email: string; origin: string | null; sample: boolean }) {
-	const [enabled, setEnabled] = useState<boolean>();
+	const { connection, problem, configured, refresh } = useConnection();
+	const enabled = connection?.enabled;
+	const failed = connection?.failed;
 	const [name, setName] = useState("");
 	const [code, setCode] = useState("");
 	const [error, setError] = useState("");
 	const [busy, start] = useTransition();
 	const [state, setState] = useState("");
+	const [restart, setRestart] = useState(false);
 	const [ticket, setTicket] = useState("");
 	const popup = useRef<Window | null>(null);
 	const router = useRouter();
+	function retry() {
+		setError("");
+		start(() => refresh(enabled === undefined ? "check" : "retry"));
+	}
 	useEffect(() => {
-		if (sample) return;
-		status()
-			.then((r) => {
-				if (r.error) return setError(r.error);
-				setEnabled(!!r.data?.enabled);
-				setName(r.data?.name ?? "");
-				if (r.data?.failed) setError("Last sync failed. If access was revoked, disable and reconnect.");
-			})
-			.catch(() => setError("Could not check Handshake."));
-	}, [sample]);
-	useEffect(() => {
-		if (!state || !origin || ticket) return;
+		if (!state || !origin || ticket || restart) return;
 		let active = true,
 			received = false;
 		const receive = async (e: MessageEvent) => {
-			if (e.origin !== origin || !popup.current || e.source !== popup.current || e.data?.state !== state) return;
+			if (!active || e.origin !== origin || !popup.current || e.source !== popup.current || e.data?.state !== state)
+				return;
 			if (e.data.type === "handshake-cancel") {
 				reset();
 				return;
 			}
-			if (e.data.type === "handshake-ready") popup.current.postMessage({ type: "pholio-ready", state }, origin);
+			if (e.data.type === "handshake-ready")
+				popup.current.postMessage({ type: "pholio-ready", state, confirmsInput: true }, origin);
 			if (e.data.type !== "handshake-approved" || received) return;
 			received = true;
 			try {
 				const result = await startPairing(e.data.token, e.data.owner, state);
 				if (!active) return;
-				if (!result.data) return setError(result.error ?? "Could not verify Handshake.");
+				if (!result.data) return startOver(result.error ?? "Could not verify Handshake.");
 				setTicket(result.data.ticket);
 				setName(result.data.name);
 			} catch {
-				if (active) setError("Could not verify Handshake. Cancel and try again.");
+				if (active) startOver("Could not verify Handshake. Start again.");
 			}
 		};
 		window.addEventListener("message", receive);
@@ -57,17 +56,27 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 			active = false;
 			window.removeEventListener("message", receive);
 		};
-	}, [state, origin, ticket]);
+	}, [state, origin, ticket, restart]);
+	useEffect(() => {
+		if (ticket && state && origin) popup.current?.postMessage({ type: "pholio-input-ready", state }, origin);
+	}, [ticket, state, origin]);
+	function startOver(message: string) {
+		reset();
+		setRestart(true);
+		setError(message);
+	}
 	function connect() {
 		const nonce = crypto.randomUUID();
 		popup.current = window.open(origin + "/settings#pholio=" + nonce, "_blank", "popup,width=520,height=790");
 		if (!popup.current) return setError("Allow pop-ups for Pholio to open Handshake.");
 		setError("");
+		setRestart(false);
 		setState(nonce);
 	}
 	function reset() {
 		popup.current?.close();
 		popup.current = null;
+		setRestart(false);
 		setState("");
 		setCode("");
 		setTicket("");
@@ -76,12 +85,21 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 	function submit() {
 		start(async () => {
 			try {
-				const result = await configure(enabled ? null : { ticket, code });
-				if (result.error) return setError(result.error);
-				setEnabled(!enabled);
+				const result = await configure(enabled === false ? { ticket, code } : null);
+				if (result.error) {
+					if (ticket && result.recovery !== "correct") return startOver(result.error);
+					if (ticket) setCode("");
+					return setError(result.error);
+				}
+				configured(enabled === false);
 				reset();
 				router.refresh();
 			} catch {
+				if (ticket) {
+					reset();
+					await refresh("check");
+					return;
+				}
 				setError("Could not update Handshake. Try again.");
 			}
 		});
@@ -97,13 +115,31 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 						<h3 className="type-h4">Handshake</h3>
 						<p className="type-body-sm text-muted-foreground">Sync bills paid</p>
 					</div>
-					<Switch
-						aria-label="Handshake"
-						checked={enabled === true}
-						disabled={sample || busy || !!state || enabled === undefined || (!enabled && !origin)}
-						onCheckedChange={(checked) => (checked ? connect() : submit())}
-					/>
+					{!sample && !origin ? (
+						<span className="type-body-sm text-muted-foreground">Unavailable</span>
+					) : !sample && enabled === undefined ? (
+						<span className="type-body-sm text-muted-foreground" role="status">
+							{problem || error ? "Status unknown" : "Checking…"}
+						</span>
+					) : (
+						<Switch
+							aria-label="Handshake"
+							checked={enabled === true}
+							disabled={sample || busy || !!state || (!enabled && !origin)}
+							onCheckedChange={(checked) => (checked ? connect() : submit())}
+						/>
+					)}
 				</div>
+				{sample ? (
+					<p className="type-body-sm text-muted-foreground">Sign in outside the demo to use Handshake.</p>
+				) : (
+					!origin && <p className="type-body-sm text-muted-foreground">Handshake isn’t set up on this server.</p>
+				)}
+				{failed && !error && (
+					<p role="alert" className="type-body-sm text-error">
+						Last sync failed. Retry or turn off Handshake.
+					</p>
+				)}
 				{ticket && (
 					<div className="space-y-3 rounded-xl border border-border bg-background p-4">
 						<div className="flex items-center gap-2 type-label">
@@ -133,10 +169,30 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 						</p>
 					</div>
 				)}
-				{error && (
+				{(error || problem) && (
 					<p role="alert" className="type-body-sm text-error">
-						{error}
+						{error || problem}
 					</p>
+				)}
+				{restart && (
+					<div className="flex gap-2">
+						<Button onClick={connect}>Start again</Button>
+						<Button variant="outline" onClick={reset}>
+							Cancel
+						</Button>
+					</div>
+				)}
+				{((enabled === undefined && (error || problem)) || failed) && (
+					<div className="flex flex-wrap gap-2">
+						<Button variant="outline" disabled={busy} onClick={retry}>
+							{enabled === undefined ? "Retry" : "Retry sync"}
+						</Button>
+						{enabled === undefined && (
+							<Button variant="outline" disabled={busy} onClick={submit}>
+								Disable Handshake
+							</Button>
+						)}
+					</div>
 				)}
 				{state && (
 					<div className="flex flex-wrap gap-2">
@@ -145,60 +201,19 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 								Verify and enable
 							</Button>
 						)}
-						{state && (
-							<Button
-								variant="outline"
-								disabled={busy}
-								onClick={() => {
-									if (ticket) void cancelPairing(ticket);
-									reset();
-								}}
-							>
-								Cancel
-							</Button>
-						)}
+						<Button
+							variant="outline"
+							disabled={busy}
+							onClick={() => {
+								if (ticket) void cancelPairing(ticket).catch(() => {});
+								reset();
+							}}
+						>
+							Cancel
+						</Button>
 					</div>
 				)}
 			</div>
 		</SettingsSection>
 	);
-}
-
-export function HandshakeRefresh() {
-	const router = useRouter();
-	useEffect(() => {
-		let busy = false,
-			active = true,
-			enabled = true;
-		const refresh = async () => {
-			if (!enabled || busy || document.hidden) return;
-			busy = true;
-			try {
-				const result = await tick();
-				if (result.data) {
-					enabled = result.data.enabled;
-					if (active && result.data.changed) router.refresh();
-				}
-			} catch {
-				/* Retry when the app is visible again. */
-			} finally {
-				busy = false;
-			}
-		};
-		const reset = () => {
-			enabled = true;
-			void refresh();
-		};
-		void refresh();
-		const timer = setInterval(refresh, 60000);
-		document.addEventListener("visibilitychange", reset);
-		window.addEventListener("handshake-change", reset);
-		return () => {
-			active = false;
-			clearInterval(timer);
-			document.removeEventListener("visibilitychange", reset);
-			window.removeEventListener("handshake-change", reset);
-		};
-	}, [router]);
-	return null;
 }

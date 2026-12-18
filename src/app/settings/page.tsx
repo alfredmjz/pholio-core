@@ -10,6 +10,7 @@ import { toUserPreferences } from "./preferences";
 import { AppearanceSection } from "./components/appearance-section";
 import { BudgetingSection } from "./components/budgeting-section";
 import { ContributionRoomSection } from "./components/contribution-room-section";
+import { syncOrigin } from "@/app/allocations/handshake/config";
 import { PluginsSection } from "@/app/allocations/handshake/plugin";
 import { DataSection } from "./components/data-section";
 import { NotificationsSection } from "./components/notifications-section";
@@ -74,15 +75,7 @@ export default async function SettingsPage() {
 						notifyEmail={preferences.notifyEmail}
 						leadDays={preferences.notifyLeadDays}
 					/>
-					<PluginsSection
-						email={email ?? ""}
-						origin={
-							!isSampleData && process.env.HANDSHAKE_ORIGIN && process.env.HANDSHAKE_SYNC_KEY
-								? new URL(process.env.HANDSHAKE_ORIGIN).origin
-								: null
-						}
-						sample={isSampleData}
-					/>
+					<PluginsSection email={email ?? ""} origin={isSampleData ? null : syncOrigin()} sample={isSampleData} />
 					<DataSection isSampleData={isSampleData} />
 				</div>
 			</div>

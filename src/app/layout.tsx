@@ -5,8 +5,10 @@ import "@/styles/globals.css";
 import "@/styles/animations.css";
 import "@/styles/surfaces.css";
 import "sonner/dist/styles.css";
+import { isSampleDataMode } from "@/lib/demo-mode.server";
+import { syncOrigin } from "@/app/allocations/handshake/config";
 import { status as handshakeStatus } from "@/app/allocations/handshake/actions";
-import { HandshakeRefresh } from "@/app/allocations/handshake/plugin";
+import { ConnectionProvider } from "@/app/allocations/handshake/connection-provider";
 import LayoutWrapper from "@/components/layoutWrapper";
 import { SideBarComponent } from "@/components/sidebar/index";
 import { getUserProfile } from "@/lib/getUserProfile";
@@ -48,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 	const weather = userProfile && backdrop === "adaptive" ? getFinancialWeather() : Promise.resolve(null);
 	const [unread, handshake] = await Promise.all([
 		getUnreadNotifications(userProfile),
-		userProfile && process.env.HANDSHAKE_ORIGIN ? handshakeStatus() : null,
+		userProfile && syncOrigin() ? isSampleDataMode().then((sample) => (sample ? null : handshakeStatus())) : null,
 	]);
 
 	return (
@@ -56,21 +58,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			<body className="flex h-dvh w-full flex-row overflow-hidden bg-background">
 				<ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
 					<TooltipProvider>
-						<FormatProvider settings={toFormatSettings(userProfile?.locale, userProfile?.default_currency)}>
-							<WeatherProvider weather={weather} backdrop={backdrop}>
-								<NotificationsProvider
-									unread={unread}
-									changelogSeenAt={userProfile?.changelog_seen_at ?? null}
-									signedUpAt={userProfile?.created_at ?? ""}
-									inAppEnabled={userProfile?.notify_in_app ?? true}
-								>
-									<LayoutWrapper sidebar={<SideBarComponent userProfile={userProfile} />} userProfile={userProfile}>
-										{children}
-									</LayoutWrapper>
-								</NotificationsProvider>
-							</WeatherProvider>
-						</FormatProvider>
-						{handshake?.data?.enabled && <HandshakeRefresh />}
+						<ConnectionProvider key={userProfile?.id} initial={handshake}>
+							<FormatProvider settings={toFormatSettings(userProfile?.locale, userProfile?.default_currency)}>
+								<WeatherProvider weather={weather} backdrop={backdrop}>
+									<NotificationsProvider
+										unread={unread}
+										changelogSeenAt={userProfile?.changelog_seen_at ?? null}
+										signedUpAt={userProfile?.created_at ?? ""}
+										inAppEnabled={userProfile?.notify_in_app ?? true}
+									>
+										<LayoutWrapper sidebar={<SideBarComponent userProfile={userProfile} />} userProfile={userProfile}>
+											{children}
+										</LayoutWrapper>
+									</NotificationsProvider>
+								</WeatherProvider>
+							</FormatProvider>
+						</ConnectionProvider>
 						<Toaster />
 					</TooltipProvider>
 				</ThemeProvider>

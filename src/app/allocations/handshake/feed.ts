@@ -1,23 +1,13 @@
+import { handshakeOrigin } from "./config";
 import { z } from "zod";
 import { snapshot, uuid, type Scope } from "./model";
 
 export class ImportError extends Error {}
 export async function read(token: string, path: string): Promise<unknown> {
 	if (!token) throw new ImportError("Connect Handshake first.");
-	const origin = process.env.HANDSHAKE_ORIGIN;
+	const origin = handshakeOrigin();
 	if (!origin) throw new ImportError("Handshake is not configured on this server.");
-	const url = new URL(origin);
-	if (
-		url.protocol !== "https:" &&
-		!(
-			process.env.HANDSHAKE_LOCAL_FIXTURE === "true" &&
-			!process.env.VERCEL &&
-			url.hostname === "127.0.0.1" &&
-			url.protocol === "http:"
-		)
-	)
-		throw Error();
-	const res = await fetch(url.origin + "/api/v1/" + path, {
+	const res = await fetch(origin + "/api/v1/" + path, {
 		headers: { Authorization: "Bearer " + token },
 		cache: "no-store",
 		redirect: "error",

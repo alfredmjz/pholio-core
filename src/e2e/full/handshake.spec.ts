@@ -44,6 +44,7 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 			return res.end(`<button>Allow read access</button><script>
  const state=location.hash.split("=")[1];
  const target="http://127.0.0.1:3100";
+ window.addEventListener("message",e=>{if(e.origin===target && e.data.state===state && e.data.type==="pholio-input-ready")document.title="Input ready"});
  opener.postMessage({type:"handshake-ready",state},target);
  document.querySelector("button").onclick=()=>opener.postMessage({type:"handshake-approved",state,owner:"${owner}",token:"${token}"},target);
  </script>`);
@@ -170,6 +171,8 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		await page.goto("/settings");
 		const opened = page.waitForEvent("popup");
 		const toggle = page.getByRole("switch", { name: "Handshake" });
+		await expect(toggle).toBeEnabled();
+		await expect(page.getByText(/Could not complete the import/)).toHaveCount(0);
 		await expect(toggle).not.toBeChecked();
 		await toggle.click();
 		const popup = await opened;
@@ -184,13 +187,34 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		).padStart(6, "0");
 		await allow.click();
 		await expect(page.getByText("Tokyo visitor")).toBeVisible();
+		await expect(popup).toHaveTitle("Input ready");
 		const field = page.getByLabel("Enter the six-digit code shown in Handshake.");
 		await field.fill(verification === "000000" ? "111111" : "000000");
 		await button("Verify and enable").click();
 		await expect(page.getByText(/That code does not match/)).toBeVisible();
 		await expect(toggle).not.toBeChecked();
 		expect(await ledger()).toHaveLength(2);
+		fail = true;
 		await field.fill(verification);
+		await button("Verify and enable").click();
+		await expect(field).toHaveCount(0);
+		await expect(page.getByText(/first sync failed/i)).toBeVisible();
+		expect(await ledger()).toHaveLength(2);
+		fail = false;
+		const reopened = page.waitForEvent("popup");
+		await button("Start again").click();
+		const next = await reopened;
+		await next.getByRole("button", { name: "Allow read access" }).click();
+		await expect(next).toHaveTitle("Input ready");
+		const newState = new URL(next.url()).hash.split("=")[1];
+		await field.fill(
+			String(
+				createHash("sha256")
+					.update("Pholio verification " + newState + token)
+					.digest()
+					.readUInt32BE() % 1000000
+			).padStart(6, "0")
+		);
 		await button("Verify and enable").click();
 		await expect(toggle).toBeChecked();
 		expect(await ledger()).toHaveLength(2);
@@ -242,7 +266,28 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		fail = true;
 		await expect(synchronize(id)).rejects.toThrow();
 		expect(await ledger()).toHaveLength(3);
+		await page.goto("/settings");
+		await expect(toggle).toBeChecked();
+		await expect(toggle).toBeEnabled();
+		const retry = page.getByRole("button", { name: "Retry sync" });
+		await expect(retry).toBeVisible();
 		fail = false;
+		await retry.click();
+		await expect(retry).toHaveCount(0);
+
+		// Simulate a background failure and recovery while Settings stays mounted.
+		const resume = () =>
+			page.evaluate(() => {
+				document.dispatchEvent(new Event("visibilitychange"));
+			});
+		fail = true;
+		await expect(synchronize(id)).rejects.toThrow();
+		await resume();
+		await expect(retry).toBeVisible();
+		fail = false;
+		await synchronize(id);
+		await resume();
+		await expect(retry).toHaveCount(0);
 		expenses.pop();
 		await synchronize(id);
 		expect(await ledger()).toHaveLength(2);

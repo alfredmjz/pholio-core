@@ -7,7 +7,7 @@
 	"scripts": {
 		"dev": "bun --bun next dev",
 		"dev:resend": "bun --env-file=../neon/mail/.env.local --bun next dev --hostname 127.0.0.1",
-		"build": "bun --bun next build",
+		"build": "bun scripts/verify-handshake.ts && bun --bun next build",
 		"start": "bun --bun next start",
 		"dev:mock": "cross-env NEXT_PUBLIC_USE_SAMPLE_DATA=true bun --bun next dev",
 		"test": "bun test",

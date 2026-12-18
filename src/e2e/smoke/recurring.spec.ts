@@ -12,6 +12,22 @@ test(
 
 		await dialog.getByText("Rent", { exact: true }).click();
 		await dialog.getByPlaceholder("Netflix, Rent, etc.").fill(name);
+		await page.route("**/api/logos/search?*", (route) =>
+			route.fulfill({
+				json: {
+					results: [
+						{ name: "Example", domain: "example.ca" },
+						{ name: "Example", domain: "example.org" },
+					],
+				},
+			})
+		);
+		await dialog.getByRole("button", { name: "Choose logo" }).click();
+		await dialog.getByPlaceholder("Search companies").fill("Example");
+		await dialog.getByText("example.ca").click();
+		await expect(dialog.getByText("example.org")).toHaveCount(0);
+		await expect(dialog.getByPlaceholder("Netflix, Rent, etc.")).toHaveValue(name);
+		await dialog.getByRole("button", { name: "Remove logo" }).click();
 		await dialog.getByPlaceholder("0.00").fill("1200");
 
 		// Deleting the only digit used to snap back to "1".

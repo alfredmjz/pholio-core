@@ -3,21 +3,11 @@
 import { useState, useEffect } from "react";
 import { loadLogo, logoUrl } from "@/lib/service-logo";
 import { cn } from "@/lib/utils";
-import { GoogleSheetsIcon } from "@/components/icons/allocation-icons";
 import { LucideProps } from "lucide-react";
 
 interface ServiceLogoProps extends LucideProps {
 	name: string;
-	serviceProvider?: string | null;
-	/**
-	 * If provided, allows overriding the domain guessing logic.
-	 * e.g. "adobe.com" for "Adobe Creative Cloud"
-	 */
 	domain?: string;
-	/**
-	 * If true, forces the component to show the fallback initials and skips specific logo lookup.
-	 */
-	disableLookup?: boolean;
 }
 
 /**
@@ -44,25 +34,8 @@ function InitialsFallback({
 	);
 }
 
-type LogoType = "gsheets" | "external" | "fallback";
-
-export function ServiceLogo({ name, serviceProvider, domain, className, ...props }: ServiceLogoProps) {
-	// 1. Normalize keys for matching - this determines the logo type
-	const normalizedName = name.toLowerCase().trim();
-	const provider = serviceProvider?.toLowerCase().trim();
-	// Determine which type of logo to render
-	const getLogoType = (): LogoType => {
-		if (props.disableLookup) return "fallback";
-		if (normalizedName.includes("google sheet") || normalizedName.includes("gsheet")) return "gsheets";
-		return "external";
-	};
-
-	const logoType = getLogoType();
-
-	// Build logo URL for external logos
-	const brand = (provider || normalizedName).replace(/\s+/g, "");
-	const guessDomain = domain || (brand.includes(".") ? brand : `${brand}.com`);
-	const url = logoType === "external" ? logoUrl(guessDomain, process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN) : null;
+export function ServiceLogo({ name, domain, className, ...props }: ServiceLogoProps) {
+	const url = domain ? logoUrl(domain, process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN) : null;
 	const [image, setImage] = useState<{ url: string; src: string } | null>(null);
 	useEffect(() => {
 		setImage(null);
@@ -81,7 +54,6 @@ export function ServiceLogo({ name, serviceProvider, domain, className, ...props
 	}, [url]);
 
 	const size = { width: props.width || 24, height: props.height || 24 };
-	if (logoType === "gsheets") return <GoogleSheetsIcon className={className} {...props} />;
 	if (!image || image.url !== url) {
 		return (
 			<InitialsFallback name={name} className={className} width={size.width as number} height={size.height as number} />

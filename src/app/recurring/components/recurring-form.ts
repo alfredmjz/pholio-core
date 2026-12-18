@@ -1,6 +1,7 @@
 import { formatDateString, formatPeriod, parseLocalDate, parsePeriod, type PeriodUnit } from "@/lib/date-utils";
 import type { AccountWithType } from "@/app/accounts/types";
-import type { RecurringExpense } from "../actions";
+import type { RecurringExpense } from "../recurring-types";
+import { recurringLogo, logoFields } from "../recurring-logo";
 
 export const NO_ACCOUNT = "__none__";
 export const DEFAULT_BUDGET_CATEGORY = "__default__";
@@ -19,6 +20,7 @@ export interface RecurringFormValues {
 	budget_category: string;
 	account_id: string;
 	to_account_id: string;
+	logoDomain?: string;
 	is_automated: boolean;
 }
 
@@ -45,6 +47,7 @@ export function expenseToForm(
 	const { value, unit } = parsePeriod(expense.billing_period);
 	return {
 		name: expense.name,
+		logoDomain: recurringLogo(expense),
 		amount: String(expense.amount),
 		frequency_value: String(value),
 		frequency_unit: unit,
@@ -106,7 +109,8 @@ export function validateRecurringForm(form: RecurringFormValues): RecurringFormV
 /** The columns both dialogs save. A valid form is required: call after `validateRecurringForm`. */
 export function formToPayload(
 	form: RecurringFormValues,
-	valid: { amount: number; frequencyValue: number }
+	valid: { amount: number; frequencyValue: number },
+	previous?: RecurringExpense["meta_data"]
 ): Pick<
 	RecurringExpense,
 	| "name"
@@ -117,10 +121,19 @@ export function formToPayload(
 	| "budget_category"
 	| "account_id"
 	| "to_account_id"
+	| "service_provider"
+	| "meta_data"
 > {
 	const isTransfer = form.category === "transfer";
+	const logo = logoFields(isTransfer ? undefined : form.logoDomain);
 	const paysDown = isTransfer || form.category === "bill";
 	return {
+		service_provider: logo.service_provider,
+		meta_data: {
+			...(previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {}),
+			...logo.meta_data,
+			is_automated: form.is_automated,
+		},
 		name: form.name,
 		amount: valid.amount,
 		billing_period: formatPeriod({ value: valid.frequencyValue, unit: form.frequency_unit as PeriodUnit }),

@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-bill-reminders",
+		date: "2026-12-18",
+		title: "Bill reminders and Handshake",
+		items: [
+			"Payment reminders are easier to read.",
+			"Dashboard and Recurring show initials until you choose a service logo.",
+			"You can restart Handshake setup or retry a failed sync from Settings.",
+		],
+	},
+	{
 		id: "2026-12-handshake",
 		date: "2026-12-17",
 		title: "Sync shared bills from Handshake",
@@ -23,7 +33,9 @@ export const CHANGELOG: ChangelogEntry[] = [
 		id: "2026-12-service-logos",
 		date: "2026-12-16",
 		title: "Service logos",
-		items: ["Recurring bills now show service logos more reliably and fall back to initials when a logo is unavailable."],
+		items: [
+			"Recurring bills now show service logos more reliably and fall back to initials when a logo is unavailable.",
+		],
 	},
 	{
 		id: "2026-12-sign-in-links",

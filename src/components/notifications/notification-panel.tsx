@@ -7,9 +7,8 @@ import { SegmentedChoice } from "@/components/common/segmented-choice";
 import { Button } from "@/components/ui/button";
 import { getAccountNotifications } from "@/lib/actions/notification-actions";
 import { CHANGELOG, isEntryUnread } from "@/lib/changelog";
-import { formatDateParts, formatMoney } from "@/lib/format";
-import { formatLongDate, getTodayDateString, parseLocalDate } from "@/lib/date-utils";
-import { notificationHref, type AccountNotification } from "@/lib/notifications";
+import { formatLongDate, getTodayDateString } from "@/lib/date-utils";
+import { notificationSummary, notificationHref, type AccountNotification } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notifications-provider";
 
@@ -24,16 +23,6 @@ interface NotificationPanelProps {
 	onAccountLoaded: (notifications: AccountNotification[]) => void;
 	onMarkAllRead: () => void;
 	onNavigate: () => void;
-}
-
-const MS_PER_DAY = 86_400_000;
-
-function dueLabel(dueDate: string, today: string): string {
-	const days = Math.round((parseLocalDate(dueDate).getTime() - parseLocalDate(today).getTime()) / MS_PER_DAY);
-	if (days === 0) return "due today";
-	if (days === 1) return "due tomorrow";
-	const date = formatDateParts(parseLocalDate(dueDate), { weekday: "short", month: "short", day: "numeric" });
-	return days < 0 ? `was due ${date}` : `due ${date}`;
 }
 
 /** The bell's panel: payment reminders under Account, and release notes under What's new. */
@@ -182,8 +171,7 @@ function AccountList({
 									{unread && <span className="sr-only">Unread</span>}
 								</span>
 								<span className="type-body-xs block text-muted-foreground">
-									{notification.detail}, {formatMoney(notification.amount, { showCents: true })},{" "}
-									{dueLabel(notification.dueDate, today)}
+									{notificationSummary(notification, today)}
 								</span>
 							</span>
 							{unread && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-error" aria-hidden />}

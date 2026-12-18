@@ -180,7 +180,7 @@ export function AllocationsDashboardView({
 											</p>
 										</div>
 										<div className="text-right">
-											<p className="type-value">{formatMoney(b.amountCents / 100)}</p>
+											<p className="type-value">{formatMoney(b.amountCents / 100, { showCents: true })}</p>
 											<Badge variant="secondary">Pending</Badge>
 										</div>
 									</li>

@@ -25,21 +25,21 @@ function key() {
 function binding(user: string) {
 	return Buffer.from(user + "|" + new URL(process.env.HANDSHAKE_ORIGIN!).origin);
 }
-function seal(user: string, token: string) {
+export function seal(user: string, token: string) {
 	const iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", key(), iv);
 	cipher.setAAD(binding(user));
 	const bytes = Buffer.concat([cipher.update(token), cipher.final()]);
 	return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString("base64");
 }
-function unseal(user: string, encoded: string) {
+export function unseal(user: string, encoded: string) {
 	const bytes = Buffer.from(encoded, "base64");
 	const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12));
 	cipher.setAAD(binding(user));
 	cipher.setAuthTag(bytes.subarray(12, 28));
 	return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString();
 }
-async function asUser<T>(user: string, task: (sql: TransactionSql) => Promise<T>) {
+export async function asUser<T>(user: string, task: (sql: TransactionSql) => Promise<T>) {
 	return database().begin(async (sql) => {
 		await sql`select set_config('role','authenticated',true),set_config('request.jwt.claims',${JSON.stringify({ role: "authenticated", sub: user })},true)`;
 		return task(sql);
@@ -48,9 +48,10 @@ async function asUser<T>(user: string, task: (sql: TransactionSql) => Promise<T>
 export async function connection(user: string) {
 	return asUser(user, async (sql) => {
 		const [row] =
-			await sql`select ciphertext,generation,owner_id,failed,synced_at from handshake_connections where user_id=${user}`;
+			await sql`select display_name,ciphertext,generation,owner_id,failed,synced_at from handshake_connections where user_id=${user}`;
 		if (!row) return null;
 		return {
+			name: row.display_name as string | null,
 			failed: Boolean(row.failed),
 			synced: row.synced_at as Date,
 			owner: String(row.owner_id),
@@ -61,17 +62,20 @@ export async function connection(user: string) {
 }
 export async function disconnect(user: string) {
 	await asUser(user, async (sql) => {
+		await sql`delete from handshake_pairings where user_id=${user}`;
 		await sql`delete from handshake_connections where user_id=${user}`;
 	});
 }
 export async function confirmed(token: string) {
 	return payload.parse(await read(scopeSchema.shape.token.parse(token), "spending"));
 }
-export async function synchronize(user: string, newToken?: string) {
+export async function synchronize(user: string, newToken?: string, verified?: { userId: string; displayName: string }) {
 	const before = await connection(user);
 	if (!newToken && !before) return false;
 	try {
 		const data = await confirmed(newToken ?? before!.token());
+		if (newToken && (!verified || data.userId !== verified.userId || before))
+			throw new ImportError("Account changed. Start again.");
 		if (before && data.userId !== before.owner)
 			throw new ImportError("Disconnect the current Handshake account first.");
 		return await asUser(user, async (sql) => {
@@ -80,8 +84,7 @@ export async function synchronize(user: string, newToken?: string) {
 			const [current] = await sql`select generation from handshake_connections where user_id=${user} for update`;
 			if (current?.generation !== before?.generation) throw new ImportError("Connection changed. Please try again.");
 			if (newToken) {
-				await sql`insert into handshake_connections(user_id,owner_id,ciphertext) values(${user},${data.userId},${seal(user, newToken)})
- on conflict(user_id) do update set ciphertext=excluded.ciphertext`;
+				await sql`insert into handshake_connections(user_id,owner_id,ciphertext,display_name) values(${user},${data.userId},${seal(user, newToken)},${verified!.displayName})`;
 			}
 			const changed = await applySnapshot(sql, user, data);
 			await sql`update handshake_connections set generation=gen_random_uuid(),synced_at=now(),failed=false where user_id=${user}`;

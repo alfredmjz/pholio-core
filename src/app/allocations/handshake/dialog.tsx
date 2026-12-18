@@ -136,7 +136,7 @@ export function HandshakeDialog({ month, close }: { month: string; close: () => 
 								onChange={(e) => setToken(e.target.value)}
 							/>
 							<span className="type-caption text-muted-foreground">
-								Used once. For automatic sync, enable Handshake in Settings under Your data.
+								Used once. For automatic sync, enable Handshake in Settings under Plugins.
 							</span>
 						</label>
 					) : !review ? (

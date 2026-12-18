@@ -1,6 +1,5 @@
 "use client";
 
-import { HandshakePlugin } from "@/app/allocations/handshake/plugin";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2 } from "lucide-react";
@@ -74,7 +73,6 @@ export function DataSection({ isSampleData }: { isSampleData: boolean }) {
 
 	return (
 		<SettingsSection id="data" title="Your data">
-			{!isSampleData && <HandshakePlugin />}
 			<SettingRow
 				label="Export"
 				description={

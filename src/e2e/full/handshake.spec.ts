@@ -1,5 +1,6 @@
-import { synchronize } from "@/app/allocations/handshake/sync";
-import { randomUUID } from "node:crypto";
+import { prepare, verify, cancel } from "@/app/allocations/handshake/pairing";
+import { asUser, disconnect, synchronize } from "@/app/allocations/handshake/sync";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
 import { adminClient, signInNewUser } from "@/e2e/support/users";
@@ -38,6 +39,15 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		fail = false;
 	let pendingIds: string[] = [];
 	const server = createServer((req, res) => {
+		if (req.url === "/settings") {
+			res.setHeader("content-type", "text/html");
+			return res.end(`<button>Allow read access</button><script>
+ const state=location.hash.split("=")[1];
+ const target="http://127.0.0.1:3100";
+ opener.postMessage({type:"handshake-ready",state},target);
+ document.querySelector("button").onclick=()=>opener.postMessage({type:"handshake-approved",state,owner:"${owner}",token:"${token}"},target);
+ </script>`);
+		}
 		res.setHeader("content-type", "application/json");
 		if (req.headers.authorization === "Bearer " + token) {
 			if (!fail && req.url === "/api/v1/spending")
@@ -51,7 +61,7 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 						],
 					})
 				);
-			if (req.url === "/api/v1/me") return res.end(JSON.stringify({ userId: owner }));
+			if (req.url === "/api/v1/me") return res.end(JSON.stringify({ userId: owner, displayName: "Tokyo visitor" }));
 			if (
 				!fail &&
 				[group, other].some(
@@ -158,8 +168,27 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		];
 		pendingIds = [dinner.id];
 		await page.goto("/settings");
-		await page.getByLabel("Handshake read token").fill(token);
-		await button("Enable Handshake").click();
+		const opened = page.waitForEvent("popup");
+		await button("Connect Handshake").click();
+		const popup = await opened;
+		const allow = popup.getByRole("button", { name: "Allow read access" });
+		await allow.waitFor();
+		const state = new URL(popup.url()).hash.split("=")[1];
+		const verification = String(
+			createHash("sha256")
+				.update("Pholio verification " + state + token)
+				.digest()
+				.readUInt32BE() % 1000000
+		).padStart(6, "0");
+		await allow.click();
+		await expect(page.getByText("Tokyo visitor")).toBeVisible();
+		const field = page.getByLabel("Enter the six-digit code shown in Handshake.");
+		await field.fill(verification === "000000" ? "111111" : "000000");
+		await button("Verify and enable").click();
+		await expect(page.getByText(/That code does not match/)).toBeVisible();
+		expect(await ledger()).toHaveLength(2);
+		await field.fill(verification);
+		await button("Verify and enable").click();
 		await expect(button("Disable Handshake")).toBeVisible();
 		expect(await ledger()).toHaveLength(2);
 		for (const width of [375, 1440]) {
@@ -167,6 +196,7 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 			await page.goto("/allocations?year=2026&month=11");
 			const pending = page.getByRole("region", { name: "Pending Handshake bills" });
 			await expect(pending).toContainText("Pending supper");
+			await expect(pending).toContainText("$3.34");
 			expect(await pending.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 		}
 		pendingIds = [];
@@ -186,8 +216,29 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		expect(await ledger()).toHaveLength(2);
 		await page.goto("/settings");
 		await button("Disable Handshake").click();
-		await expect(button("Enable Handshake")).toBeVisible();
+		await expect(button("Connect Handshake")).toBeVisible();
 		expect(await synchronize(id)).toBe(false);
+		await expect(prepare(id, token, randomUUID(), state)).rejects.toThrow("account changed");
+		const issue = async () => (await prepare(id, token, owner, state)).ticket;
+		const cancelled = await issue();
+		await cancel(id, cancelled);
+		await expect(verify(id, cancelled, verification)).rejects.toThrow("expired");
+		const expired = await issue();
+		await asUser(id, async (sql) => {
+			await sql`update handshake_pairings set expires_at=now()-interval '1 minute' where user_id=${id}`;
+		});
+		await expect(verify(id, expired, verification)).rejects.toThrow("expired");
+		const locked = await issue();
+		for (let i = 0; i < 5; i++)
+			await expect(verify(id, locked, verification === "000000" ? "111111" : "000000")).rejects.toThrow(
+				"does not match"
+			);
+		await expect(verify(id, locked, verification)).rejects.toThrow("expired");
+		const once = await issue();
+		await expect(verify(randomUUID(), once, verification)).rejects.toThrow();
+		await verify(id, once, verification);
+		await disconnect(id);
+		await expect(verify(id, once, verification)).rejects.toThrow("expired");
 	} finally {
 		server.close();
 	}

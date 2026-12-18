@@ -6,6 +6,7 @@ import { isSampleDataMode } from "@/lib/demo-mode.server";
 import { scopeSchema, selection, uuid, type Scope, type Choice } from "./model";
 import { ImportError, read } from "./feed";
 import { connection, disconnect, synchronize, confirmed } from "./sync";
+import { cancel, prepare, verify } from "./pairing";
 import { reconcile } from "./store";
 
 async function run<T>(task: (user: string) => Promise<T>) {
@@ -24,7 +25,7 @@ async function run<T>(task: (user: string) => Promise<T>) {
 export async function status() {
 	return run(async (user) => {
 		const saved = await connection(user);
-		return { enabled: !!saved, failed: saved?.failed ?? false };
+		return { name: saved?.name, enabled: !!saved, failed: saved?.failed ?? false };
 	});
 }
 export async function tick() {
@@ -35,13 +36,24 @@ export async function tick() {
 		return { enabled: true, changed };
 	});
 }
-export async function configure(token: string | null) {
+export async function startPairing(token: string, owner: string, state: string) {
+	return run((user) => prepare(user, token, owner, state));
+}
+export async function cancelPairing(ticket: string) {
+	return run((user) => cancel(user, ticket));
+}
+export async function configure(request: { ticket: string; code: string } | null) {
 	return run(async (user) => {
-		if (token === null) await disconnect(user);
-		else {
-			if (!token) throw new ImportError("Enter a Handshake token.");
-			await synchronize(user, scopeSchema.shape.token.parse(token));
-		}
+		if (request === null) await disconnect(user);
+		else
+			await verify(
+				user,
+				z.string().max(2048).parse(request.ticket),
+				z
+					.string()
+					.regex(/^\d{6}$/)
+					.parse(request.code)
+			);
 		revalidatePath("/allocations");
 		revalidatePath("/dashboard");
 		return true;

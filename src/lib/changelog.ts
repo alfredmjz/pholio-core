@@ -16,7 +16,7 @@ export const CHANGELOG: ChangelogEntry[] = [
 		date: "2026-12-17",
 		title: "Sync shared bills from Handshake",
 		items: [
-			"Enable Handshake in Settings to sync paid and settled bills, including later edits and deletions, without changing account balances.",
+			"Verify your Handshake account in Settings under Plugins to sync paid and settled bills, including later edits and deletions, without changing account balances.",
 		],
 	},
 	{

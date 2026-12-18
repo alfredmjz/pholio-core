@@ -28,7 +28,11 @@ import { getCategoryColor } from "../utils/colors";
 import { TransactionDialog } from "./TransactionDialog";
 import { getCurrencySymbol } from "@/lib/format";
 
+import { filterPending, PendingRecords } from "./pending-records";
+import type { PendingBill } from "../handshake/sync";
+
 interface TransactionLedgerProps {
+	pending?: PendingBill[];
 	transactions: Transaction[];
 	categories: AllocationCategory[];
 	accounts?: AccountWithType[];
@@ -72,6 +76,7 @@ function AccountCell({ transaction, accounts }: { transaction: Transaction; acco
 }
 
 export function TransactionLedger({
+	pending = [],
 	transactions,
 	categories,
 	accounts = [],
@@ -113,6 +118,14 @@ export function TransactionLedger({
 		window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname);
 	}, [linkedTransactionId, transactions]);
 
+	const visiblePending = filterPending(pending, {
+		searchQuery,
+		categoryFilter,
+		typeFilter: effectiveTypeFilter,
+		minAmount,
+		maxAmount,
+		sorts,
+	});
 	const filteredTransactions = useMemo(
 		() =>
 			filterAndSortTransactions(transactions, accounts, {
@@ -224,7 +237,11 @@ export function TransactionLedger({
 		<SurfaceSection
 			id="transactions-heading"
 			title="Transactions"
-			note={`${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"} this month`}
+			note={
+				pending.length
+					? undefined
+					: `${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"} this month`
+			}
 		>
 			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
 				<div className="relative w-full sm:max-w-xs sm:flex-1">
@@ -239,9 +256,12 @@ export function TransactionLedger({
 					/>
 				</div>
 
-				<div className="scrollbar-hide -mx-1 flex items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+				<div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
 					<Select value={categoryFilter} onValueChange={setCategoryFilter}>
-						<SelectTrigger aria-label="Category" className="w-auto shrink-0 gap-2 rounded-full sm:w-44">
+						<SelectTrigger
+							aria-label="Category"
+							className="min-w-0 gap-1 rounded-full max-sm:px-2 sm:w-44 sm:flex-none"
+						>
 							<SelectValue placeholder="All categories" />
 						</SelectTrigger>
 						<SelectContent>
@@ -263,7 +283,7 @@ export function TransactionLedger({
 							setTypeFilter(v as TransactionType | "all");
 						}}
 					>
-						<SelectTrigger aria-label="Type" className="w-auto shrink-0 gap-2 rounded-full sm:w-40">
+						<SelectTrigger aria-label="Type" className="min-w-0 gap-1 rounded-full max-sm:px-2 sm:w-40 sm:flex-none">
 							<SelectValue placeholder="All types" />
 						</SelectTrigger>
 						<SelectContent>
@@ -286,14 +306,16 @@ export function TransactionLedger({
 							<Button
 								variant="outline"
 								className={cn(
-									"h-10 shrink-0 gap-2 rounded-full px-3.5",
-									amountFilterActive && "border-primary text-primary"
+									"h-10 max-w-full shrink-0 gap-2 rounded-full px-3 sm:px-3.5",
+									amountFilterActive && "col-span-full border-primary text-primary"
 								)}
 							>
 								<SlidersHorizontal className="h-4 w-4" aria-hidden />
-								{amountFilterActive
-									? `${minAmount ? formatCurrency(Number(minAmount)) : "Any"} to ${maxAmount ? formatCurrency(Number(maxAmount)) : "any"}`
-									: "Amount"}
+								{amountFilterActive ? (
+									`${minAmount ? formatCurrency(Number(minAmount)) : "Any"} to ${maxAmount ? formatCurrency(Number(maxAmount)) : "any"}`
+								) : (
+									<span className="max-sm:sr-only">Amount</span>
+								)}
 							</Button>
 						</PopoverTrigger>
 						<PopoverContent align="start" className="w-64 rounded-2xl p-4">
@@ -327,7 +349,7 @@ export function TransactionLedger({
 							variant="ghost"
 							size="sm"
 							onClick={handleReset}
-							className="h-10 shrink-0 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-primary"
+							className="col-span-full h-10 shrink-0 gap-1.5 rounded-full px-3 text-muted-foreground hover:text-primary max-sm:justify-self-end"
 						>
 							<RotateCcw className="h-3.5 w-3.5" aria-hidden />
 							Clear
@@ -355,10 +377,14 @@ export function TransactionLedger({
 				</div>
 			)}
 
+			{visiblePending.length > 0 && <PendingRecords records={visiblePending} />}
+			{visiblePending.length > 0 && filteredTransactions.length > 0 && <h3 className="type-label mt-5">Posted</h3>}
 			{filteredTransactions.length === 0 ? (
-				<p className="type-body-sm mt-4 rounded-2xl border border-dashed border-border py-10 text-center text-muted-foreground">
-					{hasActiveFilters ? "No transactions match these filters." : "No transactions this month yet."}
-				</p>
+				visiblePending.length ? null : (
+					<p className="type-body-sm mt-4 rounded-2xl border border-dashed border-border py-10 text-center text-muted-foreground">
+						{hasActiveFilters ? "No transactions match these filters." : "No transactions this month yet."}
+					</p>
+				)
 			) : (
 				<>
 					{/* Desktop: sortable table */}
@@ -463,8 +489,8 @@ export function TransactionLedger({
 							</tbody>
 						</table>
 						<p className="type-body-xs mt-3 text-muted-foreground">
-							Showing {filteredTransactions.length} of {transactions.length}. Shift-click a column to sort by it as
-							well.
+							Showing {filteredTransactions.length} of {transactions.length}
+							{pending.length ? " posted" : ""}. Shift-click a column to sort by it as well.
 						</p>
 					</div>
 

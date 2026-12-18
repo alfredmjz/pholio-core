@@ -197,9 +197,16 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		for (const width of [375, 1440]) {
 			await page.setViewportSize({ width, height: 850 });
 			await page.goto("/allocations?year=2026&month=11");
-			const pending = page.getByRole("region", { name: "Pending Handshake bills" });
+			const pending = page.getByRole("region", { name: "Transactions" }).getByRole("region", { name: "Pending" });
 			await expect(pending).toContainText("Pending supper");
 			await expect(pending).toContainText("$3.34");
+			await expect(pending.getByText("Pending", { exact: true })).toHaveCount(1);
+			const search = page.getByRole("searchbox", { name: "Search transactions" });
+			await search.fill("Tokyo");
+			await expect(pending).toContainText("Pending supper");
+			await search.fill("absent record");
+			await expect(pending).toHaveCount(0);
+			await search.clear();
 			const help = pending.getByRole("button", { name: "What does pending mean?" });
 			const tooltip = page.getByRole("tooltip");
 			await expect(tooltip).toBeHidden();
@@ -222,7 +229,9 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		pendingIds = [];
 		await synchronize(id);
 		await page.reload();
-		await expect(page.getByRole("region", { name: "Pending Handshake bills" })).toHaveCount(0);
+		await expect(
+			page.getByRole("region", { name: "Transactions" }).getByRole("region", { name: "Pending" })
+		).toHaveCount(0);
 		expect(await ledger()).toHaveLength(3);
 		expenses[1].amountCents = 802;
 		await synchronize(id);

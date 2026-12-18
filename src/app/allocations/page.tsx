@@ -1,4 +1,5 @@
 import { SuspenseOnSearchParams } from "@/components/layout/suspense-on-search-params";
+import { pendingBills } from "./handshake/sync";
 import { requireAuth } from "@/lib/auth";
 import { AllocationClient } from "./client";
 import {
@@ -44,16 +45,16 @@ export default async function AllocationsPage({
 }
 
 async function AllocationsLoader({ year, month }: { year: number; month: number }) {
-	await requireAuth();
+	const { user } = await requireAuth();
 
 	let summary = null;
 	let transactions: any[] = [];
 	let accounts: any[] = [];
 	let previousMonthData: { categoryCount: number; totalBudget: number; hasData: boolean } | null = null;
 
-	const today = (await isSampleDataMode())
-		? formatDateString(getDemoNow())
-		: getTodayDateString((await getTimezone()) ?? undefined);
+	const sample = await isSampleDataMode();
+	const pending = sample ? [] : await pendingBills(user.id, year + "-" + String(month).padStart(2, "0"));
+	const today = sample ? formatDateString(getDemoNow()) : getTodayDateString((await getTimezone()) ?? undefined);
 
 	const [userSettings, userTemplates, incomeVerification, contributions] = await Promise.all([
 		getAllocationSettings(),
@@ -89,6 +90,7 @@ async function AllocationsLoader({ year, month }: { year: number; month: number 
 
 	return (
 		<AllocationClient
+			pending={pending}
 			initialYear={year}
 			initialMonth={month}
 			initialSummary={summary}

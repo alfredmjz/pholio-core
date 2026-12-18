@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2 } from "lucide-react";
 import { AllocationsHeader } from "./AllocationsHeader";
 import { BudgetPlanCard } from "./budget-plan-card";
+import { formatMoney } from "@/lib/format";
 import { CategoryList } from "./category-list";
 import { TransactionLedger } from "./TransactionLedger";
 import { AddCategoryDialog } from "./AddCategoryDialog";
@@ -35,6 +36,7 @@ interface AllocationsDashboardViewProps {
 	today: string;
 	summary: AllocationSummary;
 	categories: AllocationCategory[];
+	pending?: import("../handshake/sync").PendingBill[];
 	transactions: Transaction[];
 	accounts: AccountWithType[];
 	contributions: AllocationContributions;
@@ -82,6 +84,7 @@ interface AllocationsDashboardViewProps {
 }
 
 export function AllocationsDashboardView({
+	pending = [],
 	isRefetching,
 	isChangingMonth = false,
 	currentMonth,
@@ -163,6 +166,28 @@ export function AllocationsDashboardView({
 						onContributionPlanChanged={onContributionsChanged}
 					/>
 
+					{pending.length > 0 && (
+						<section aria-label="Pending Handshake bills" className="rounded-2xl border border-border bg-card p-5">
+							<h2 className="type-h4">Pending Handshake bills</h2>
+							<p className="type-body-sm text-muted-foreground">These shares count toward spending once settled.</p>
+							<ul className="mt-3 divide-y divide-border">
+								{pending.map((b) => (
+									<li key={b.id} className="flex items-center justify-between gap-3 py-3">
+										<div className="min-w-0 break-words">
+											<p className="type-body">{b.description || "Shared bill"}</p>
+											<p className="type-caption text-muted-foreground">
+												{b.groupName} · {b.entryDate}
+											</p>
+										</div>
+										<div className="text-right">
+											<p className="type-value">{formatMoney(b.amountCents / 100)}</p>
+											<Badge variant="secondary">Pending</Badge>
+										</div>
+									</li>
+								))}
+							</ul>
+						</section>
+					)}
 					<TransactionLedger
 						transactions={transactions}
 						categories={categories}

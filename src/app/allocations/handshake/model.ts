@@ -6,7 +6,7 @@ export const uuid = z
 	.regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i)
 	.toLowerCase();
 export const scopeSchema = z.object({
-	token: z.string().regex(/^hsk_[\w-]{43}$/),
+	token: z.union([z.literal(""), z.string().regex(/^hsk_[\w-]{43}$/)]),
 	group: uuid,
 	month: z.string().regex(/^(20[2-9]\d|2100)-(0[1-9]|1[0-2])$/),
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,13 +12,30 @@ import {
 	DialogFooter,
 } from "@/components/ui/dialog";
 import { compareAlphabetically } from "@/lib/sort-utils";
-import { groups, preview, save } from "./actions";
+import { groups, preview, save, status } from "./actions";
 import type { Choice, Review } from "./model";
 
 const field = "type-control w-full min-w-0 rounded-lg border border-field-border bg-field px-3 py-2";
 const money = (n: number | string) => "$" + (Number(n) / 100).toFixed(2);
 
 export function HandshakeDialog({ month, close }: { month: string; close: () => void }) {
+	const [linked, setLinked] = useState(false);
+	useEffect(() => {
+		status()
+			.then(async (result) => {
+				if (!result.data?.enabled) return;
+				setLinked(true);
+				const response = await groups("");
+				if (!response.data?.length) {
+					setError(response.error ?? "No Handshake groups found.");
+					return;
+				}
+				const options = response.data.sort((a, b) => compareAlphabetically(a.name, b.name));
+				setList(options);
+				setGroup(options[0].id);
+			})
+			.catch(() => setError("Could not load Handshake."));
+	}, []);
 	const [token, setToken] = useState("");
 	const [list, setList] = useState<{ id: string; name: string }[]>([]);
 	const [group, setGroup] = useState("");
@@ -97,14 +114,18 @@ export function HandshakeDialog({ month, close }: { month: string; close: () => 
 		>
 			<DialogContent className="sm:max-w-xl" showCloseButton={!busy}>
 				<DialogHeader>
-					<DialogTitle>{review ? "Review bills" : "Import from Handshake"}</DialogTitle>
+					<DialogTitle>
+						{review ? "Review bills" : linked ? "Handshake categories" : "Import from Handshake"}
+					</DialogTitle>
 					<DialogDescription>
 						{group && list.find((g) => g.id === group)?.name + " · "}
 						{month} · Only your share counts. Settlements are excluded and account balances stay the same.
 					</DialogDescription>
 				</DialogHeader>
 				<fieldset disabled={busy} className="type-body-sm min-w-0 space-y-3 [overflow-wrap:anywhere]">
-					{!group ? (
+					{!group && linked ? (
+						<p>Connected via Settings</p>
+					) : !group ? (
 						<label className="block">
 							Handshake read token
 							<Input
@@ -114,7 +135,9 @@ export function HandshakeDialog({ month, close }: { month: string; close: () => 
 								value={token}
 								onChange={(e) => setToken(e.target.value)}
 							/>
-							<span className="type-caption text-muted-foreground">Used only for this import.</span>
+							<span className="type-caption text-muted-foreground">
+								Used once. For automatic sync, enable Handshake in Settings under Your data.
+							</span>
 						</label>
 					) : !review ? (
 						<label>
@@ -276,8 +299,16 @@ export function HandshakeDialog({ month, close }: { month: string; close: () => 
 							Back
 						</Button>
 					)}
-					<Button disabled={busy || !token.trim() || !!creating} onClick={submit}>
-						{busy ? "Working…" : review ? "Confirm import" : group ? "Review bills" : "Connect"}
+					<Button disabled={busy || (!token.trim() && !group) || !!creating} onClick={submit}>
+						{busy
+							? "Working…"
+							: review
+								? linked
+									? "Save categories"
+									: "Confirm import"
+								: group
+									? "Review bills"
+									: "Connect"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

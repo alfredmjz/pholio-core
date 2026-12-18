@@ -14,9 +14,9 @@ export const CHANGELOG: ChangelogEntry[] = [
 	{
 		id: "2026-12-handshake",
 		date: "2026-12-17",
-		title: "Import shared bills from Handshake",
+		title: "Sync shared bills from Handshake",
 		items: [
-			"Review your share of each bill in your monthly budget and remember category choices by group without changing account balances.",
+			"Enable Handshake in Settings to sync paid and settled bills, including later edits and deletions, without changing account balances.",
 		],
 	},
 	{

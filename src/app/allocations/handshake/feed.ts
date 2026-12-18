@@ -3,6 +3,7 @@ import { snapshot, uuid, type Scope } from "./model";
 
 export class ImportError extends Error {}
 export async function read(token: string, path: string): Promise<unknown> {
+	if (!token) throw new ImportError("Connect Handshake first.");
 	const origin = process.env.HANDSHAKE_ORIGIN;
 	if (!origin) throw new ImportError("Handshake is not configured on this server.");
 	const url = new URL(origin);

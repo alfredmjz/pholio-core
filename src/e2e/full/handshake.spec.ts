@@ -1,3 +1,4 @@
+import { synchronize } from "@/app/allocations/handshake/sync";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
@@ -35,9 +36,12 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 	const ride = { ...dinner, id: randomUUID(), description: "Train", category: "travel" };
 	let expenses = [dinner, ride],
 		fail = false;
+	let pendingIds: string[] = [];
 	const server = createServer((req, res) => {
 		res.setHeader("content-type", "application/json");
 		if (req.headers.authorization === "Bearer " + token) {
+			if (!fail && req.url === "/api/v1/spending")
+				return res.end(JSON.stringify({ userId: owner, groups: [{ id: group, name: "Tokyo", expenses, pendingIds }] }));
 			if (req.url === "/api/v1/groups")
 				return res.end(
 					JSON.stringify({
@@ -148,6 +152,42 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		await expect(dialog.getByLabel("Include this bill")).not.toBeChecked();
 		await confirm();
 		expect(await ledger()).toHaveLength(2);
+		expenses = [
+			{ ...ride, entryDate: "2026-11-04", amountCents: 501 },
+			{ ...dinner, description: "Pending supper", entryDate: "2026-11-10" },
+		];
+		pendingIds = [dinner.id];
+		await page.goto("/settings");
+		await page.getByLabel("Handshake read token").fill(token);
+		await button("Enable Handshake").click();
+		await expect(button("Disable Handshake")).toBeVisible();
+		expect(await ledger()).toHaveLength(2);
+		for (const width of [375, 1440]) {
+			await page.setViewportSize({ width, height: 850 });
+			await page.goto("/allocations?year=2026&month=11");
+			const pending = page.getByRole("region", { name: "Pending Handshake bills" });
+			await expect(pending).toContainText("Pending supper");
+			expect(await pending.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+		}
+		pendingIds = [];
+		await synchronize(id);
+		await page.reload();
+		await expect(page.getByRole("region", { name: "Pending Handshake bills" })).toHaveCount(0);
+		expect(await ledger()).toHaveLength(3);
+		expenses[1].amountCents = 802;
+		await synchronize(id);
+		expect(await ledger()).toContainEqual(expect.objectContaining({ name: "Pending supper", amount: -8.02 }));
+		fail = true;
+		await expect(synchronize(id)).rejects.toThrow();
+		expect(await ledger()).toHaveLength(3);
+		fail = false;
+		expenses.pop();
+		await synchronize(id);
+		expect(await ledger()).toHaveLength(2);
+		await page.goto("/settings");
+		await button("Disable Handshake").click();
+		await expect(button("Enable Handshake")).toBeVisible();
+		expect(await synchronize(id)).toBe(false);
 	} finally {
 		server.close();
 	}

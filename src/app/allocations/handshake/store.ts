@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { database } from "@/lib/neon/transport";
+import { confirmed, connection } from "./sync";
 import { ImportError, feed } from "./feed";
 import { suggest, preferences, type Choice, type Scope, type Previous, type Preferences, type Review } from "./model";
 
@@ -9,13 +10,27 @@ export async function reconcile(
 	confirm?: { revision: string; choices: Choice[] }
 ): Promise<Review> {
 	// Read again before committing. Never reconcile an error or an unreviewed change.
-	const { owner, expenses } = await feed(scope);
+	const saved = await connection(user);
+	const snapshot = saved ? await confirmed(saved.token()) : null;
+	const selected = snapshot?.groups.find((g) => g.id === scope.group);
+	if (saved && (!selected || snapshot?.userId !== saved.owner)) throw new ImportError("Group unavailable.");
+	const { owner, expenses } =
+		saved && selected
+			? {
+					owner: saved.owner,
+					expenses: selected.expenses.filter(
+						(b) => !selected.pendingIds.includes(b.id) && b.entryDate.startsWith(scope.month + "-")
+					),
+				}
+			: await feed(scope);
 	const { month, group } = scope;
 	const first = month + "-01";
 	const [year, num] = month.split("-").map(Number);
 	return database().begin(async (sql) => {
 		await sql`select set_config('role','authenticated',true),set_config('request.jwt.claims',${JSON.stringify({ role: "authenticated", sub: user })},true)`;
-		await sql`select pg_advisory_xact_lock(hashtextextended(${user + group},0))`;
+		await sql`select pg_advisory_xact_lock(hashtextextended(${user},0))`;
+		const [current] = await sql`select generation from handshake_connections where user_id=${user}`;
+		if (current?.generation !== saved?.generation) throw new ImportError("Sync changed. Review again.");
 		const [budget] =
 			await sql`select id from allocations where user_id=${user} and year=${year} and month=${num} for update`;
 		if (!budget) throw new ImportError("Start this month's budget first.");
@@ -85,7 +100,7 @@ export async function reconcile(
 			await sql`insert into transactions(user_id,handshake_owner,handshake_group,handshake_bill,source,name,amount,transaction_date,category_id)
  values(${user},${owner},${group},${row.id},'handshake',left(${row.description || "Shared bill"},200),-${row.amountCents}::numeric/100,${row.entryDate},${category})
  on conflict(user_id,handshake_group,handshake_bill) do update set
- name=excluded.name,amount=excluded.amount,transaction_date=excluded.transaction_date,category_id=excluded.category_id`;
+ name=excluded.name,amount=excluded.amount,transaction_date=excluded.transaction_date,category_id=excluded.category_id,handshake_auto=false`;
 		}
 		if (removed.length)
 			await sql`delete from transactions where user_id=${user} and handshake_group=${group} and handshake_owner=${owner} and handshake_bill=any(${removed.map((r) => r.id)}::uuid[])`;

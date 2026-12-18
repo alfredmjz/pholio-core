@@ -5,6 +5,7 @@ import "@/styles/globals.css";
 import "@/styles/animations.css";
 import "@/styles/surfaces.css";
 import "sonner/dist/styles.css";
+import { HandshakeRefresh } from "@/app/allocations/handshake/plugin";
 import LayoutWrapper from "@/components/layoutWrapper";
 import { SideBarComponent } from "@/components/sidebar/index";
 import { getUserProfile } from "@/lib/getUserProfile";
@@ -65,6 +66,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 								</NotificationsProvider>
 							</WeatherProvider>
 						</FormatProvider>
+						{userProfile && process.env.HANDSHAKE_ORIGIN && <HandshakeRefresh />}
 						<Toaster />
 					</TooltipProvider>
 				</ThemeProvider>

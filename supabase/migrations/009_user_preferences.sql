@@ -142,6 +142,10 @@ BEGIN
         RAISE EXCEPTION 'You must be signed in to reset your data' USING ERRCODE = '42501';
     END IF;
 
+    IF to_regclass('public.handshake_connections') IS NOT NULL THEN
+        DELETE FROM public.handshake_connections WHERE user_id = v_user;
+        DELETE FROM public.handshake_preferences WHERE user_id = v_user;
+    END IF;
     DELETE FROM public.account_promotions WHERE user_id = v_user;
     DELETE FROM public.account_transactions WHERE user_id = v_user;
     DELETE FROM public.recurring_recorded_occurrences WHERE user_id = v_user;

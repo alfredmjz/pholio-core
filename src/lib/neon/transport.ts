@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { compile } from "@/lib/neon/query";
 let pool: ReturnType<typeof postgres> | undefined;
-function database() {
+export function database() {
 	const uri = process.env.PGRST_DB_URI;
 	if (!uri) throw Error("Missing application database");
 	const url = new URL(uri);

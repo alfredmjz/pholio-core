@@ -83,6 +83,8 @@ jobs:
         working-directory: ./src
         env:
           PHOLIO_TEST_PROJECT: local-ci
+          HANDSHAKE_LOCAL_FIXTURE: "true"
+          HANDSHAKE_ORIGIN: http://127.0.0.1:15492
           PHOLIO_DIRECT: "true"
           POSTGREST_URL: http://127.0.0.1:55875
           PGRST_DB_URI: postgres://pholio_gateway@127.0.0.1:55432/pholio_ci

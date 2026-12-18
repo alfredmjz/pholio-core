@@ -62,6 +62,7 @@ DROP FUNCTION IF EXISTS public.get_contribution_summaries(integer,integer);
 \ir ../supabase/migrations/018_contribution_override.sql
 \ir ../supabase/migrations/019_debt_payment_legs.sql
 \ir ../supabase/migrations/020_bill_pays_down_debt.sql
+\ir ../supabase/migrations/021_handshake.sql
 DO $$
 DECLARE t record;
 BEGIN

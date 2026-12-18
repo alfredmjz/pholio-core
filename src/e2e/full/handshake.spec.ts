@@ -1,0 +1,154 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
+import { adminClient, signInNewUser } from "@/e2e/support/users";
+
+test.use({ storageState: SIGNED_OUT });
+test("review and reconcile monthly Handshake shares", async ({ page }, info) => {
+	test.skip(
+		info.project.name !== "desktop" ||
+			process.env.HANDSHAKE_LOCAL_FIXTURE !== "true" ||
+			process.env.HANDSHAKE_ORIGIN !== "http://127.0.0.1:15492",
+		"Requires the loopback fixture"
+	);
+	test.setTimeout(120000);
+	const id = await signInNewUser(page, "handshake");
+	const db = adminClient();
+	for (const month of [10, 11]) {
+		const { data } = await db.from("allocations").insert({ user_id: id, year: 2026, month }).select("id").single();
+		for (const name of ["Dining Out", "Transit", "Commute"])
+			expect(
+				(await db.from("allocation_categories").insert({ user_id: id, allocation_id: data!.id, name })).error
+			).toBeNull();
+	}
+	const token = "hsk_" + "a".repeat(43);
+	const owner = randomUUID(),
+		group = randomUUID(),
+		other = randomUUID();
+	const dinner = {
+		id: randomUUID(),
+		description: "Dinner",
+		category: "food",
+		amountCents: 334,
+		entryDate: "2026-10-02",
+	};
+	const ride = { ...dinner, id: randomUUID(), description: "Train", category: "travel" };
+	let expenses = [dinner, ride],
+		fail = false;
+	const server = createServer((req, res) => {
+		res.setHeader("content-type", "application/json");
+		if (req.headers.authorization === "Bearer " + token) {
+			if (req.url === "/api/v1/groups")
+				return res.end(
+					JSON.stringify({
+						groups: [
+							{ id: group, name: "Tokyo" },
+							{ id: other, name: "Zurich" },
+						],
+					})
+				);
+			if (req.url === "/api/v1/me") return res.end(JSON.stringify({ userId: owner }));
+			if (
+				!fail &&
+				[group, other].some(
+					(g) =>
+						req.url === "/api/v1/groups/" + g + "/expenses?month=" + (expenses[0]?.entryDate.slice(0, 7) ?? "2026-10")
+				)
+			)
+				return res.end(JSON.stringify({ expenses }));
+		}
+		res.writeHead(500);
+		res.end("{}");
+	});
+	await new Promise<void>((resolve) => server.listen(15492, "127.0.0.1", resolve));
+	const button = (name: string) => page.getByRole("button", { name, exact: true });
+	const dialog = page.getByRole("dialog");
+	const ledger = async () =>
+		(
+			await db
+				.from("transactions")
+				.select("name,amount,transaction_date,linked_account_transaction_id")
+				.eq("user_id", id)
+		).data;
+	async function open(month = 10, g = group) {
+		await page.goto("/allocations?year=2026&month=" + month);
+		await button("More budget actions").click();
+		await page.getByText("Import from Handshake", { exact: true }).click();
+		await dialog.locator("input").fill(token);
+		await button("Connect").click();
+		await dialog.getByRole("combobox").selectOption(g);
+		await button("Review bills").click();
+		await expect(button("Confirm import")).toBeVisible();
+		expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	}
+	async function confirm() {
+		await button("Confirm import").click();
+		await expect(dialog).toBeHidden();
+	}
+	try {
+		await page.setViewportSize({ width: 375, height: 812 });
+		await open();
+		await expect(page.getByLabel("Category for Dinner")).toHaveValue("Dining Out");
+		await expect(page.getByLabel("Category for Train")).toHaveValue("");
+		async function create() {
+			await button("New category").first().click();
+			await page.getByLabel("Category name").fill("My table");
+			await button("Use name").click();
+		}
+		await create();
+		await button("Cancel").click();
+		expect(await ledger()).toEqual([]);
+		expect((await db.from("allocation_categories").select("id").eq("user_id", id).eq("name", "My table")).data).toEqual(
+			[]
+		);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open();
+		await create();
+		await page.getByLabel("Category for Train").selectOption("Commute");
+		await confirm();
+		expect(await ledger()).toHaveLength(2);
+		await open();
+		await confirm();
+		expect(await ledger()).toHaveLength(2);
+		await open();
+		await expect(page.getByLabel("Category for Dinner")).toHaveValue("My table");
+		fail = true;
+		await button("Confirm import").click();
+		await expect(dialog.getByRole("alert")).toBeVisible();
+		expect(await ledger()).toHaveLength(2);
+		fail = false;
+		expenses = [{ ...ride, id: randomUUID(), entryDate: "2026-11-03" }];
+		await open(11, other);
+		await expect(page.getByLabel("Category for Train")).toHaveValue("");
+		await open(11);
+		await expect(page.getByLabel("Category for Train")).toHaveValue("Commute");
+		expenses = [{ ...ride, entryDate: "2026-11-04", amountCents: 501 }];
+		await button("Confirm import").click();
+		await expect(dialog.getByRole("alert")).toContainText("changed");
+		await open(11);
+		await confirm();
+		expenses = [];
+		await open();
+		await expect(dialog).toContainText("Remove missing bills");
+		await confirm();
+		expect(await ledger()).toEqual([
+			{ name: "Train", amount: -5.01, transaction_date: "2026-11-04", linked_account_transaction_id: null },
+		]);
+		expect((await db.from("account_transactions").select("id").eq("user_id", id)).data).toEqual([]);
+		expenses = [{ ...dinner, id: randomUUID() }];
+		expect(
+			(
+				await db
+					.from("transactions")
+					.insert({ user_id: id, name: "Manual", amount: -3.34, transaction_date: dinner.entryDate })
+			).error
+		).toBeNull();
+		await open();
+		await expect(dialog.getByText(/Possible duplicate/)).toBeVisible();
+		await expect(dialog.getByLabel("Include this bill")).not.toBeChecked();
+		await confirm();
+		expect(await ledger()).toHaveLength(2);
+	} finally {
+		server.close();
+	}
+});

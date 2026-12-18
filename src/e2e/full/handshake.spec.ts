@@ -200,6 +200,9 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 			const pending = page.getByRole("region", { name: "Transactions" }).getByRole("region", { name: "Pending" });
 			await expect(pending).toContainText("Pending supper");
 			await expect(pending).toContainText("$3.34");
+			await expect(pending.getByRole("listitem").filter({ hasText: "Pending supper" })).not.toContainText(
+				/Handshake|[·•]/
+			);
 			await expect(pending.getByText("Pending", { exact: true })).toHaveCount(1);
 			const search = page.getByRole("searchbox", { name: "Search transactions" });
 			await search.fill("Tokyo");
@@ -211,7 +214,7 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 			const tooltip = page.getByRole("tooltip");
 			await expect(tooltip).toBeHidden();
 			await help.hover();
-			await expect(tooltip).toContainText("A pending record counts toward spending only after settlement.");
+			await expect(tooltip).toHaveText("Unsettled bills from Handshake");
 			await page.keyboard.press("Escape");
 			await expect(tooltip).toBeHidden();
 			await help.focus();

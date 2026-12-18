@@ -30,7 +30,7 @@ function PendingHelp() {
 				</button>
 			</TooltipTrigger>
 			<TooltipContent className="max-w-64" collisionPadding={12}>
-				A pending record counts toward spending only after settlement. Pholio then uses the original bill date.
+				Unsettled bills from Handshake
 			</TooltipContent>
 		</Tooltip>
 	);
@@ -87,7 +87,8 @@ export function PendingRecords({ records }: { records: PendingBill[] }) {
 							<div className="min-w-0 flex-1 break-words md:px-3">
 								<p className="type-body-sm font-medium text-primary">{b.description || "Shared bill"}</p>
 								<p className="type-body-xs text-muted-foreground">
-									<span className="md:hidden">{date} · </span>Handshake · {b.groupName}
+									<span className="md:hidden">{date}, </span>
+									{b.groupName}
 								</p>
 							</div>
 							<span className="type-value shrink-0 tabular-nums text-muted-foreground md:px-3">

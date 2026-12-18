@@ -83,11 +83,14 @@ jobs:
         working-directory: ./src
         env:
           PHOLIO_TEST_PROJECT: local-ci
+          HANDSHAKE_LOCAL_FIXTURE: "true"
+          HANDSHAKE_ORIGIN: http://127.0.0.1:15492
           PHOLIO_DIRECT: "true"
           POSTGREST_URL: http://127.0.0.1:55875
           PGRST_DB_URI: postgres://pholio_gateway@127.0.0.1:55432/pholio_ci
           IDENTITY_DATABASE_URL: postgres://pholio_identity@127.0.0.1:55432/pholio_ci
         run: |
+          export HANDSHAKE_SYNC_KEY="$(openssl rand -hex 32)"
           export DEMO_SESSION_SECRET="$(openssl rand -hex 32)"
           bun scripts/neon-mail.ts &
           trap 'kill "$!"' EXIT

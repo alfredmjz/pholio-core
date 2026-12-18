@@ -31,6 +31,7 @@ interface AllocationClientProps {
 	initialYear: number;
 	initialMonth: number;
 	initialSummary: AllocationSummary | null;
+	pending?: import("./handshake/sync").PendingBill[];
 	initialTransactions: Transaction[];
 	initialAccounts: AccountWithType[];
 	initialContributions: AllocationContributions;
@@ -70,6 +71,7 @@ const MONTH_NAMES = [
 ];
 
 export function AllocationClient({
+	pending = [],
 	initialYear,
 	initialMonth,
 	initialSummary,
@@ -293,6 +295,7 @@ export function AllocationClient({
 			}}
 		>
 			<AllocationsDashboardView
+				pending={pending}
 				isRefetching={isRefetching}
 				isChangingMonth={isChangingMonth}
 				currentMonth={currentMonth}

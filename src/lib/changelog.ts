@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-handshake",
+		date: "2026-12-17",
+		title: "Sync shared bills from Handshake",
+		items: [
+			"Verify your Handshake account in Settings under Plugins to sync paid and settled bills, including later edits and deletions, without changing account balances.",
+		],
+	},
+	{
 		id: "2026-12-service-logos",
 		date: "2026-12-16",
 		title: "Service logos",

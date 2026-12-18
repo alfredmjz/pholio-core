@@ -12,6 +12,7 @@ const SECTIONS = [
 	"Presets",
 	"Region",
 	"Notifications",
+	"Plugins",
 	"Your data",
 ];
 

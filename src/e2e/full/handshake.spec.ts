@@ -169,7 +169,9 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		pendingIds = [dinner.id];
 		await page.goto("/settings");
 		const opened = page.waitForEvent("popup");
-		await button("Connect Handshake").click();
+		const toggle = page.getByRole("switch", { name: "Handshake" });
+		await expect(toggle).not.toBeChecked();
+		await toggle.click();
 		const popup = await opened;
 		const allow = popup.getByRole("button", { name: "Allow read access" });
 		await allow.waitFor();
@@ -186,10 +188,11 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		await field.fill(verification === "000000" ? "111111" : "000000");
 		await button("Verify and enable").click();
 		await expect(page.getByText(/That code does not match/)).toBeVisible();
+		await expect(toggle).not.toBeChecked();
 		expect(await ledger()).toHaveLength(2);
 		await field.fill(verification);
 		await button("Verify and enable").click();
-		await expect(button("Disable Handshake")).toBeVisible();
+		await expect(toggle).toBeChecked();
 		expect(await ledger()).toHaveLength(2);
 		for (const width of [375, 1440]) {
 			await page.setViewportSize({ width, height: 850 });
@@ -215,8 +218,8 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 		await synchronize(id);
 		expect(await ledger()).toHaveLength(2);
 		await page.goto("/settings");
-		await button("Disable Handshake").click();
-		await expect(button("Connect Handshake")).toBeVisible();
+		await toggle.click();
+		await expect(toggle).not.toBeChecked();
 		expect(await synchronize(id)).toBe(false);
 		await expect(prepare(id, token, randomUUID(), state)).rejects.toThrow("account changed");
 		const issue = async () => (await prepare(id, token, owner, state)).ticket;

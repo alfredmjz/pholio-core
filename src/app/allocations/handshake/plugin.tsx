@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState, useTransition, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Handshake, ShieldCheck, ArrowUpRight } from "lucide-react";
+import { Handshake, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { SettingsSection } from "@/app/settings/components/settings-section";
 import { cancelPairing, configure, startPairing, status, tick } from "./actions";
 
@@ -87,7 +87,7 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 		});
 	}
 	return (
-		<SettingsSection id="plugins" title="Plugins" note="Connect other apps to your budget.">
+		<SettingsSection id="plugins" title="Plugins">
 			<div className="flex flex-col gap-4">
 				<div className="flex items-center gap-3">
 					<div className="rounded-xl bg-secondary p-3">
@@ -95,13 +95,16 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 					</div>
 					<div className="min-w-0 flex-1">
 						<h3 className="type-h4">Handshake</h3>
-						<p className="type-body-sm text-muted-foreground">Shared bills · Read-only access</p>
+						<p className="type-body-sm text-muted-foreground">Sync bills paid</p>
 					</div>
-					<Badge variant="secondary">{enabled ? "Enabled" : state ? "Verifying" : "Off"}</Badge>
+					<Switch
+						aria-label="Handshake"
+						checked={enabled === true}
+						disabled={sample || busy || !!state || enabled === undefined || (!enabled && !origin)}
+						onCheckedChange={(checked) => (checked ? connect() : submit())}
+					/>
 				</div>
-				{sample ? (
-					<p>Sign in outside the demo to connect a plugin.</p>
-				) : ticket ? (
+				{ticket && (
 					<div className="space-y-3 rounded-xl border border-border bg-background p-4">
 						<div className="flex items-center gap-2 type-label">
 							<ShieldCheck className="size-4" />
@@ -129,39 +132,19 @@ export function PluginsSection({ email, origin, sample }: { email: string; origi
 							The code expires in 10 minutes. Only continue if both accounts are yours.
 						</p>
 					</div>
-				) : (
-					<p className="type-body-sm text-muted-foreground">
-						{enabled
-							? (name ? "Connected to " + name + ". " : "") +
-								"Paid and settled shares sync automatically. Pending bills stay outside spending. Disabling removes the connection and keeps posted expenses."
-							: state
-								? "Sign in to Handshake and allow read access. Return here to verify the code."
-								: origin
-									? "Sync your share of bills across all groups. You can use different email addresses for each app."
-									: "Handshake is unavailable until the server is configured."}
-					</p>
 				)}
 				{error && (
 					<p role="alert" className="type-body-sm text-error">
 						{error}
 					</p>
 				)}
-				{!sample && (
+				{state && (
 					<div className="flex flex-wrap gap-2">
-						{enabled ? (
-							<Button variant="outline" disabled={busy} onClick={submit}>
-								Disable Handshake
-							</Button>
-						) : ticket ? (
+						{ticket && (
 							<Button disabled={busy || code.length !== 6} onClick={submit}>
 								Verify and enable
 							</Button>
-						) : !state ? (
-							<Button disabled={!origin || enabled === undefined} onClick={connect}>
-								Connect Handshake
-								<ArrowUpRight className="size-4" />
-							</Button>
-						) : null}
+						)}
 						{state && (
 							<Button
 								variant="outline"

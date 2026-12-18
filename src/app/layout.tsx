@@ -5,6 +5,7 @@ import "@/styles/globals.css";
 import "@/styles/animations.css";
 import "@/styles/surfaces.css";
 import "sonner/dist/styles.css";
+import { status as handshakeStatus } from "@/app/allocations/handshake/actions";
 import { HandshakeRefresh } from "@/app/allocations/handshake/plugin";
 import LayoutWrapper from "@/components/layoutWrapper";
 import { SideBarComponent } from "@/components/sidebar/index";
@@ -45,7 +46,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 	const backdrop = parseBackdropPreference((await cookies()).get(BACKDROP_COOKIE)?.value);
 	// Not awaited: the page renders while the weather is worked out, and only when it will be shown.
 	const weather = userProfile && backdrop === "adaptive" ? getFinancialWeather() : Promise.resolve(null);
-	const unread = await getUnreadNotifications(userProfile);
+	const [unread, handshake] = await Promise.all([
+		getUnreadNotifications(userProfile),
+		userProfile && process.env.HANDSHAKE_ORIGIN ? handshakeStatus() : null,
+	]);
 
 	return (
 		<html lang="en" suppressHydrationWarning>
@@ -66,7 +70,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 								</NotificationsProvider>
 							</WeatherProvider>
 						</FormatProvider>
-						{userProfile && process.env.HANDSHAKE_ORIGIN && <HandshakeRefresh />}
+						{handshake?.data?.enabled && <HandshakeRefresh />}
 						<Toaster />
 					</TooltipProvider>
 				</ThemeProvider>

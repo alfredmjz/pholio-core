@@ -1,3 +1,4 @@
+import { settle } from "@/e2e/support/settle";
 import { test, expect, openDialog, uniqueName, SIGNED_OUT } from "@/e2e/fixtures";
 
 test.use({ storageState: SIGNED_OUT });
@@ -48,6 +49,7 @@ test("demo: open a created account and record a deposit", async ({ page }, testI
 	await expect(page.getByText("$1,250.00").first()).toBeVisible();
 
 	// An id that is in neither the sample data nor the demo store still goes back.
+	await settle(page);
 	await page.goto("/accounts/does-not-exist");
 	await expect(page).toHaveURL(/\/accounts$/);
 });

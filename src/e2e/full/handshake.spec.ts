@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
 import { adminClient, signInNewUser } from "@/e2e/support/users";
 
-test.use({ storageState: SIGNED_OUT });
+test.use({ storageState: SIGNED_OUT, hasTouch: true });
 test("review and reconcile monthly Handshake shares", async ({ page }, info) => {
 	test.skip(
 		info.project.name !== "desktop" ||
@@ -200,6 +200,23 @@ test("review and reconcile monthly Handshake shares", async ({ page }, info) => 
 			const pending = page.getByRole("region", { name: "Pending Handshake bills" });
 			await expect(pending).toContainText("Pending supper");
 			await expect(pending).toContainText("$3.34");
+			const help = pending.getByRole("button", { name: "What does pending mean?" });
+			const tooltip = page.getByRole("tooltip");
+			await expect(tooltip).toBeHidden();
+			await help.hover();
+			await expect(tooltip).toContainText("A pending record counts toward spending only after settlement.");
+			await page.keyboard.press("Escape");
+			await expect(tooltip).toBeHidden();
+			await help.focus();
+			await expect(tooltip).toBeVisible();
+			await help.blur();
+			await expect(tooltip).toBeHidden();
+			await page.mouse.move(0, 0);
+			await help.tap();
+			await expect(help).toHaveAttribute("data-state", /^(instant|delayed)-open$/);
+			await expect(tooltip).toBeVisible();
+			await help.tap();
+			await expect(tooltip).toBeHidden();
 			expect(await pending.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 		}
 		pendingIds = [];

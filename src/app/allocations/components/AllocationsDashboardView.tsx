@@ -1,7 +1,9 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
-import { Loader2 } from "lucide-react";
+import { CircleHelp, Loader2 } from "lucide-react";
 import { AllocationsHeader } from "./AllocationsHeader";
 import { BudgetPlanCard } from "./budget-plan-card";
 import { formatMoney } from "@/lib/format";
@@ -81,6 +83,35 @@ interface AllocationsDashboardViewProps {
 	setExportDialogOpen: (open: boolean) => void;
 
 	setSaveTemplateDialogOpen: (open: boolean) => void;
+}
+
+function PendingHelp() {
+	const [open, setOpen] = useState(false);
+	const wasOpen = useRef(false);
+	return (
+		<Tooltip open={open} onOpenChange={setOpen} delayDuration={200}>
+			<TooltipTrigger asChild>
+				<button
+					type="button"
+					aria-label="What does pending mean?"
+					className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+					// Radix can dismiss on pointer down or open on focus before click.
+					onPointerDown={() => {
+						wasOpen.current = open;
+					}}
+					onClick={(event) => {
+						event.preventDefault();
+						setOpen(event.detail === 0 ? !open : !wasOpen.current);
+					}}
+				>
+					<CircleHelp aria-hidden className="size-4" />
+				</button>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-64" collisionPadding={12}>
+				A pending record counts toward spending only after settlement. Pholio then uses the original bill date.
+			</TooltipContent>
+		</Tooltip>
+	);
 }
 
 export function AllocationsDashboardView({
@@ -168,8 +199,10 @@ export function AllocationsDashboardView({
 
 					{pending.length > 0 && (
 						<section aria-label="Pending Handshake bills" className="rounded-2xl border border-border bg-card p-5">
-							<h2 className="type-h4">Pending Handshake bills</h2>
-							<p className="type-body-sm text-muted-foreground">These shares count toward spending once settled.</p>
+							<div className="flex items-center">
+								<h2 className="type-h4">Pending Handshake bills</h2>
+								<PendingHelp />
+							</div>
 							<ul className="mt-3 divide-y divide-border">
 								{pending.map((b) => (
 									<li key={b.id} className="flex items-center justify-between gap-3 py-3">

@@ -4,40 +4,43 @@ import { z } from "zod";
 import { getAuthUser } from "@/lib/supabase/server";
 import { isSampleDataMode } from "@/lib/demo-mode.server";
 import { scopeSchema, selection, uuid, type Scope, type Choice } from "./model";
+import { handshakeOrigin, syncOrigin } from "./config";
 import { ImportError, read } from "./feed";
-import { connection, disconnect, synchronize, confirmed } from "./sync";
-import { cancel, prepare, verify } from "./pairing";
+import { connection, connectionStatus, disconnect, refreshConnection, confirmed } from "./sync";
+import { cancel, prepare, verify, PairingFailure } from "./pairing";
 import { reconcile } from "./store";
 
-async function run<T>(task: (user: string) => Promise<T>) {
+async function run<T>(
+	task: (user: string) => Promise<T>,
+	fallback = "Could not complete the import. Review again before retrying."
+) {
 	try {
+		if (!handshakeOrigin()) throw new ImportError("Handshake is not configured on this server.");
 		if (await isSampleDataMode()) throw new ImportError("Sign in outside the demo to import bills.");
 		const user = await getAuthUser();
 		if (!user) throw new ImportError("Please sign in again.");
 		return { data: await task(user.id) };
 	} catch (error) {
 		return {
-			error:
-				error instanceof ImportError ? error.message : "Could not complete the import. Review again before retrying.",
+			recovery: error instanceof PairingFailure ? error.recovery : undefined,
+			error: error instanceof ImportError ? error.message : fallback,
 		};
 	}
 }
 export async function status() {
-	return run(async (user) => {
-		const saved = await connection(user);
-		return { name: saved?.name, enabled: !!saved, failed: saved?.failed ?? false };
-	});
+	if (!syncOrigin()) return { data: { enabled: false, failed: false, due: false } };
+	return run(connectionStatus, "Could not check the Handshake connection.");
+}
+export async function retrySync() {
+	if (!syncOrigin()) return { data: undefined, error: "Handshake sync is not configured on this server." };
+	return run((user) => refreshConnection(user, "retry"), "Handshake could not sync. Try again or turn it off.");
 }
 export async function tick() {
-	return run(async (user) => {
-		const saved = await connection(user);
-		if (!saved) return { enabled: false, changed: false };
-		const changed = !saved.synced || Date.now() - saved.synced.getTime() > 45000 ? await synchronize(user) : false;
-		return { enabled: true, changed };
-	});
+	if (!syncOrigin()) return { data: { enabled: false, failed: false, changed: false } };
+	return run((user) => refreshConnection(user, "poll"), "Could not sync Handshake.");
 }
 export async function startPairing(token: string, owner: string, state: string) {
-	return run((user) => prepare(user, token, owner, state));
+	return run((user) => prepare(user, token, owner, state), "Could not prepare verification. Start again.");
 }
 export async function cancelPairing(ticket: string) {
 	return run((user) => cancel(user, ticket));
@@ -57,7 +60,7 @@ export async function configure(request: { ticket: string; code: string } | null
 		revalidatePath("/allocations");
 		revalidatePath("/dashboard");
 		return true;
-	});
+	}, "Could not update Handshake. Try again.");
 }
 export async function groups(token: string) {
 	return run(async (user) => {

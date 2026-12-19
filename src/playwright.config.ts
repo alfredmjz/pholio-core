@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
+import { assertTestEnvironment } from "./e2e/support/test-environment";
 loadEnvConfig(process.cwd());
 
 const PORT = 3100;
@@ -7,9 +8,7 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const AUTH_FILE = "e2e/.auth/user.json";
 const isCI = !!process.env.CI;
 
-const testProject = process.env.GITHUB_ACTIONS === "true" ? "local-ci" : "shiny-shadow-84437382";
-if (process.env.RESEND_API_KEY || process.env.PHOLIO_TEST_PROJECT !== testProject)
-	throw Error("Use Neon testing with local email");
+assertTestEnvironment(process.env);
 export default defineConfig({
 	testDir: "./e2e",
 	timeout: 60000,

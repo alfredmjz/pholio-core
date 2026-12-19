@@ -64,37 +64,20 @@ jobs:
 
       - name: Start disposable PostgreSQL with pgTAP
         run: |
-          docker run -d --name pholio-ci -p 127.0.0.1:55432:5432 -e POSTGRES_DB=pholio_ci -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-bookworm
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "PHOLIO_CI_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          docker run -d --name pholio-ci -p 127.0.0.1:55432:5432 -e POSTGRES_DB=pholio_ci -e POSTGRES_PASSWORD postgres:16-bookworm
           docker exec pholio-ci sh -ec 'apt-get update -qq && apt-get install -y postgresql-16-pgtap'
-          docker exec pholio-ci psql -U postgres -d pholio_ci -c 'CREATE ROLE neondb_owner'
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pholio_ci -f neon/install.sql
-          docker exec pholio-ci psql -U postgres -d pholio_ci -v ON_ERROR_STOP=1 -c 'ALTER ROLE pholio_gateway LOGIN; ALTER ROLE pholio_identity LOGIN'
+          for i in {1..30}; do
+            docker exec pholio-ci pg_isready -h 127.0.0.1 -U postgres -d pholio_ci && break
+            sleep 1
+          done
+          docker exec pholio-ci pg_isready -h 127.0.0.1 -U postgres -d pholio_ci
 
-      - name: Database tests
+      - name: Install schema and run database and browser tests
         shell: pwsh
-        env:
-          PGHOST: 127.0.0.1
-          PGPORT: "55432"
-          PGDATABASE: pholio_ci
-          PGUSER: postgres
-        run: ./neon/test-db.ps1
-
-      - name: Run E2E suite
-        working-directory: ./src
-        env:
-          PHOLIO_TEST_PROJECT: local-ci
-          HANDSHAKE_LOCAL_FIXTURE: "true"
-          HANDSHAKE_ORIGIN: http://127.0.0.1:15492
-          PHOLIO_DIRECT: "true"
-          POSTGREST_URL: http://127.0.0.1:55875
-          PGRST_DB_URI: postgres://pholio_gateway@127.0.0.1:55432/pholio_ci
-          IDENTITY_DATABASE_URL: postgres://pholio_identity@127.0.0.1:55432/pholio_ci
-        run: |
-          export HANDSHAKE_SYNC_KEY="$(openssl rand -hex 32)"
-          export DEMO_SESSION_SECRET="$(openssl rand -hex 32)"
-          bun scripts/neon-mail.ts &
-          trap 'kill "$!"' EXIT
-          bun run e2e
+        run: ./neon/run-tests.ps1 -CIContainer
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

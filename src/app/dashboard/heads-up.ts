@@ -9,6 +9,25 @@
 import { differenceInDays, formatShortDate, parseLocalDate } from "@/lib/date-utils";
 import { formatCurrency } from "@/app/dashboard/utils";
 
+import { recurringLogo } from "@/app/recurring/recurring-logo";
+import { isRecurringTransfer } from "@/app/recurring/recurring-occurrence";
+import type { RecurringExpense } from "@/app/recurring/recurring-types";
+
+/** Bills and subscriptions; recurring transfers move money between the user's own accounts. */
+export const isBill = (expense: RecurringExpense) => !isRecurringTransfer(expense);
+
+export function toBillInput(expense: RecurringExpense): BillInput {
+	return {
+		id: expense.id,
+		name: expense.name,
+		amount: Number(expense.amount),
+		dueDate: expense.next_due_date,
+		status: expense.status,
+		isActive: expense.is_active,
+		logoDomain: recurringLogo(expense),
+	};
+}
+
 export type HeadsUpKind = "overdue_bill" | "over_budget" | "promotion";
 
 export interface HeadsUpItem {
@@ -49,7 +68,7 @@ export interface BillInput {
 	dueDate: string;
 	status?: BillStatus;
 	isActive?: boolean | null;
-	serviceProvider?: string | null;
+	logoDomain?: string;
 }
 
 export interface UpcomingBill {
@@ -60,7 +79,7 @@ export interface UpcomingBill {
 	dueDate: string;
 	/** Negative when overdue, 0 when due today. */
 	daysUntil: number;
-	serviceProvider: string | null;
+	logoDomain?: string;
 }
 
 /** How far ahead "coming up" looks. */
@@ -95,7 +114,7 @@ export function selectUpcomingBills(
 				amount: Number(bill.amount),
 				dueDate,
 				daysUntil: daysBetween(today, dueDate),
-				serviceProvider: bill.serviceProvider ?? null,
+				logoDomain: bill.logoDomain,
 			};
 		})
 		.filter((bill) => bill.daysUntil <= windowDays)

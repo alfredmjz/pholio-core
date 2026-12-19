@@ -9,7 +9,7 @@ import {
 	getHistoricalPaceOnce,
 	getRecurringExpensesOnce,
 } from "@/app/dashboard/dashboard-reads";
-import { isBill, toBillInput } from "@/app/dashboard/dashboard-store";
+import { isBill, toBillInput } from "@/app/dashboard/heads-up";
 import { computeMonthPace } from "@/app/dashboard/month-pace";
 import { computeWeather, toWeatherTransactions, type Weather } from "@/lib/financial-weather";
 import { accountsForWeather, billsForWeather } from "@/lib/weather-input";

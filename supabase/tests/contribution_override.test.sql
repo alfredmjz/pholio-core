@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for the contributed-this-year figure (migration 018).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- Two TFSAs share $20,000 room as of 1 January 2026 (CRA annual limit $7,000):

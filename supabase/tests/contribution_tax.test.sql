@@ -1,7 +1,7 @@
 -- ============================================================================
 -- pgTAP tests for contribution_room_walk(): remaining room and the estimated CRA
 -- over-contribution tax (migration 013, issue #121).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 --
 -- CRA charges 1% per month on the excess while it lasts: TFSA and FHSA on the highest excess
 -- in the month, RRSP on the month-end excess above the $2,000 buffer, RESP on the month-end

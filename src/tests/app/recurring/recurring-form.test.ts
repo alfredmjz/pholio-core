@@ -104,6 +104,8 @@ describe("formToPayload", () => {
 			budget_category: null,
 			account_id: null,
 			to_account_id: null,
+			service_provider: null,
+			meta_data: { domain: null, no_logo_lookup: true, is_automated: true },
 		});
 	});
 

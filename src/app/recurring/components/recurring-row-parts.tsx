@@ -10,6 +10,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { recurringLogo } from "../recurring-logo";
 import { ServiceLogo } from "@/components/service-logo";
 import { formatCurrency } from "@/app/dashboard/utils";
 import { formatFrequency, formatShortDate, parseLocalDate } from "@/lib/date-utils";
@@ -55,7 +56,6 @@ export function RecurringIdentity({
 	toAccount?: AccountWithType | null;
 	paysDown?: AccountWithType | null;
 }) {
-	const meta = expense.meta_data as { domain?: string; no_logo_lookup?: boolean } | null;
 	return (
 		<div className="flex min-w-0 items-center gap-3">
 			{expense.category === "transfer" ? (
@@ -68,9 +68,7 @@ export function RecurringIdentity({
 			) : (
 				<ServiceLogo
 					name={expense.name}
-					serviceProvider={expense.service_provider}
-					domain={meta?.domain}
-					disableLookup={meta?.no_logo_lookup}
+					domain={recurringLogo(expense)}
 					className={muted ? "h-9 w-9 shrink-0 opacity-50 grayscale" : "h-9 w-9 shrink-0"}
 					width={36}
 					height={36}

@@ -5,8 +5,6 @@ import { isInvestmentAccount } from "@/lib/account-validation-utils";
 import { promotionStore } from "@/lib/actions/promotion-store";
 import { settingsStore } from "@/app/settings/settings-store";
 import { listRecurringExpenses } from "@/app/recurring/recurring-store";
-import { isRecurringTransfer } from "@/app/recurring/recurring-occurrence";
-import type { RecurringExpense } from "@/app/recurring/recurring-types";
 import type { AccountWithType } from "@/app/accounts/types";
 import type { AllocationSummary } from "@/app/allocations/types";
 import { getSampleDashboardData, getSampleRecentTransactions } from "@/mock-data/dashboard";
@@ -21,7 +19,7 @@ import {
 } from "./dashboard-reads";
 import { computeMonthPace } from "./month-pace";
 import { buildMonthlyCashflow, isTransfer } from "./cashflow";
-import { buildHeadsUp, selectUpcomingBills, type BillInput } from "./heads-up";
+import { buildHeadsUp, selectUpcomingBills, isBill, toBillInput } from "./heads-up";
 
 const RECENT_LIMIT = 8;
 
@@ -33,21 +31,6 @@ export interface DashboardStore {
 
 export function dashboardStore(ctx: DataContext): DashboardStore {
 	return ctx.kind === "demo" ? demoDashboardStore(ctx) : supabaseDashboardStore(ctx);
-}
-
-/** Bills and subscriptions; recurring transfers move money between the user's own accounts. */
-export const isBill = (expense: RecurringExpense) => !isRecurringTransfer(expense);
-
-export function toBillInput(expense: RecurringExpense): BillInput {
-	return {
-		id: expense.id,
-		name: expense.name,
-		amount: Number(expense.amount),
-		dueDate: expense.next_due_date,
-		status: expense.status,
-		isActive: expense.is_active,
-		serviceProvider: expense.service_provider,
-	};
 }
 
 function toDashboardAccount(account: AccountWithType): DashboardAccount {

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for recurring occurrence markers keyed on the covered due date (migration 011).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- A bill paid early is recorded today (transaction_date) for a later due date (covers_due_date).

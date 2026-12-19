@@ -1,8 +1,10 @@
 # Run with a direct owner connection in the PG* environment. Never reset the database.
+param([switch]$Local)
 $ErrorActionPreference="Stop"
-$isolated = $env:GITHUB_ACTIONS -eq "true" -and $env:PGHOST -eq "127.0.0.1" -and $env:PGPORT -eq "55432" -and $env:PGDATABASE -eq "pholio_ci"
+$testPort = if ($Local -and $env:GITHUB_ACTIONS -ne "true") { "15491" } else { "55432" }
+$isolated = ($Local -or $env:GITHUB_ACTIONS -eq "true") -and $env:PGHOST -eq "127.0.0.1" -and $env:PGPORT -eq $testPort -and $env:PGDATABASE -eq "pholio_ci"
 $dev = $env:PGHOST -eq "ep-odd-field-aqllhkho.c-8.us-east-1.aws.neon.tech" -and $env:PGDATABASE -eq "neondb" -and $env:PGSSLMODE -eq "verify-full"
-if (!$isolated -and !$dev) { throw "Requires the verified test endpoint" }
+if (!$isolated -and ($Local -or !$dev)) { throw "Requires the verified test endpoint" }
 $env:PGCLIENTENCODING="UTF8"
 $OutputEncoding=[Text.UTF8Encoding]::new($false)
 $checks=0
@@ -19,6 +21,7 @@ GRANT USAGE ON SCHEMA extensions TO authenticated,service_role;
 GRANT authenticated,service_role TO neondb_owner;
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid, ADD COLUMN IF NOT EXISTS aud text, ADD COLUMN IF NOT EXISTS role text;
 "@)
+    if ($Local) { $sql=$sql.Replace("CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;", "") }
     $rows=$sql | psql -X -w -Atq -v ON_ERROR_STOP=1
     $plan=$rows | Select-String '^1\.\.(\d+)$'
     $success=@($rows | Select-String '^ok \d+').Count
@@ -26,4 +29,5 @@ ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS instance_id uuid, ADD COLUMN IF 
     $checks+=$success
     Write-Output "$($test.Name) passed $success"
 }
+if (!$checks) { throw "No database assertions ran" }
 Write-Output "Total assertions passed $checks"

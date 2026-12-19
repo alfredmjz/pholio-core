@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { z } from "zod";
 import { database } from "@/lib/neon/transport";
+import { syncKey, syncOrigin } from "./config";
 import { read, ImportError } from "./feed";
 import { uuid, scopeSchema, snapshot, suggest, type Preferences } from "./model";
 
@@ -17,9 +18,8 @@ const payload = z
 	})
 	.refine((data) => new Set(data.groups.map((g) => g.id)).size === data.groups.length);
 function key() {
-	const value = process.env.HANDSHAKE_SYNC_KEY;
-	if (!value || !/^([0-9a-f]{64})$/i.test(value))
-		throw new ImportError("Handshake sync needs a server encryption key.");
+	const value = syncKey();
+	if (!value) throw new ImportError("Handshake sync needs a server encryption key.");
 	return Buffer.from(value, "hex");
 }
 function binding(user: string) {
@@ -45,6 +45,17 @@ export async function asUser<T>(user: string, task: (sql: TransactionSql) => Pro
 		return task(sql);
 	});
 }
+const POLL_AGE_MS = 45000;
+function due(synced: Date | null) {
+	return !synced || Date.now() - synced.getTime() > POLL_AGE_MS;
+}
+
+export async function connectionStatus(user: string) {
+	return asUser(user, async (sql) => {
+		const [row] = await sql`select failed,synced_at from handshake_connections where user_id=${user}`;
+		return { enabled: !!row, failed: !!row?.failed, due: !!row && due(row.synced_at) };
+	});
+}
 export async function connection(user: string) {
 	return asUser(user, async (sql) => {
 		const [row] =
@@ -53,7 +64,7 @@ export async function connection(user: string) {
 		return {
 			name: row.display_name as string | null,
 			failed: Boolean(row.failed),
-			synced: row.synced_at as Date,
+			synced: row.synced_at as Date | null,
 			owner: String(row.owner_id),
 			generation: String(row.generation),
 			token: () => unseal(user, row.ciphertext),
@@ -72,6 +83,25 @@ export async function confirmed(token: string) {
 export async function synchronize(user: string, newToken?: string, verified?: { userId: string; displayName: string }) {
 	const before = await connection(user);
 	if (!newToken && !before) return false;
+	return writeSync(user, before, newToken, verified);
+}
+
+type Saved = Awaited<ReturnType<typeof connection>>;
+export async function refreshConnection(user: string, mode: "poll" | "retry" | "scheduled") {
+	const saved = await connection(user);
+	if (!saved) return { enabled: false, failed: false, changed: false };
+	if (mode === "poll" && !due(saved.synced)) return { enabled: true, failed: saved.failed, changed: false };
+	const changed = await writeSync(user, saved);
+	return { enabled: true, failed: false, changed };
+}
+
+// Reuse the read that decided freshness. Recheck the generation under lock after spending arrives.
+async function writeSync(
+	user: string,
+	before: Saved,
+	newToken?: string,
+	verified?: { userId: string; displayName: string }
+) {
 	try {
 		const data = await confirmed(newToken ?? before!.token());
 		if (newToken && (!verified || data.userId !== verified.userId || before))
@@ -189,20 +219,23 @@ export type PendingBill = {
 	amountCents: number;
 };
 export async function pendingBills(user: string, month: string): Promise<PendingBill[]> {
-	if (!process.env.HANDSHAKE_ORIGIN) return [];
+	if (!syncOrigin()) return [];
 	return asUser(user, async (sql) => {
 		const [row] = await sql`select pending from handshake_connections where user_id=${user}`;
 		return ((row?.pending ?? []) as PendingBill[]).filter((b) => b.entryDate.startsWith(month + "-"));
 	});
 }
 export async function syncAll() {
+	if (!syncOrigin()) return { failed: 0, total: 0 };
 	const users = await database().begin(async (sql) => {
 		await sql`set local role service_role`;
 		return sql`select user_id from handshake_connections order by synced_at nulls first`;
 	});
 	let failed = 0;
 	for (let i = 0; i < users.length; i += 4) {
-		const results = await Promise.allSettled(users.slice(i, i + 4).map((row) => synchronize(row.user_id)));
+		const results = await Promise.allSettled(
+			users.slice(i, i + 4).map((row) => refreshConnection(row.user_id, "scheduled"))
+		);
 		failed += results.filter((r) => r.status === "rejected").length;
 	}
 	return { failed, total: users.length };

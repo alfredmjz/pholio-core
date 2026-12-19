@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for get_contribution_summaries() (migration 013, issue #121).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- Expected figures are worked out by hand from the CRA rules in

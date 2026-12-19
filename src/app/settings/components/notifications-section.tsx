@@ -1,9 +1,11 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PushSetting } from "./push-setting";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { sendTestReminder, updatePreferences } from "../actions";
 import { REMINDER_LEAD_DAYS } from "../preferences";
@@ -22,16 +24,30 @@ interface NotificationsSectionProps {
 	notifyInApp: boolean;
 	notifyEmail: boolean;
 	leadDays: number;
+	notifyTime: string;
+	timezone: string;
+	pushKey?: string;
 }
 
-export function NotificationsSection({ email, notifyInApp, notifyEmail, leadDays }: NotificationsSectionProps) {
+export function NotificationsSection({
+	email,
+	notifyInApp,
+	notifyEmail,
+	leadDays,
+	notifyTime,
+	timezone,
+	pushKey,
+}: NotificationsSectionProps) {
 	const [inApp, setInApp, savingInApp] = useSavedSetting(notifyInApp, (value) =>
 		updatePreferences({ notifyInApp: value })
 	);
 	const [byEmail, setByEmail, savingEmail] = useSavedSetting(notifyEmail, (value) =>
 		updatePreferences({ notifyEmail: value })
 	);
-	const enabled = inApp || byEmail;
+	const [push, setPush] = useState(false);
+	const enabled = inApp || byEmail || push;
+	const [time, setTime, savingTime] = useSavedSetting(notifyTime, (notifyTime) => updatePreferences({ notifyTime }));
+	const [draft, setDraft] = useState<string | null>(null);
 	const [days, setDays, savingDays] = useSavedSetting(String(leadDays), (value) =>
 		updatePreferences({ notifyLeadDays: Number(value) })
 	);
@@ -69,7 +85,26 @@ export function NotificationsSection({ email, notifyInApp, notifyEmail, leadDays
 				<Switch id="notifyEmail" checked={byEmail} onCheckedChange={setByEmail} disabled={savingEmail} />
 			</SettingRow>
 
-			<SettingRow label="Remind me" description={enabled ? undefined : "Turn on In Pholio or By email to choose."}>
+			<PushSetting pushKey={pushKey} enabled={push} onChange={setPush} />
+			<SettingRow
+				label="Delivery time"
+				htmlFor="notifyTime"
+				description={`Daily in ${timezone}. Reminders can take a few minutes to arrive.`}
+			>
+				<Input
+					id="notifyTime"
+					type="time"
+					className="w-full row-wide:w-auto"
+					disabled={!enabled || savingTime}
+					value={draft ?? time}
+					onChange={(event) => setDraft(event.target.value)}
+					onBlur={() => {
+						if (draft) void setTime(draft);
+						setDraft(null);
+					}}
+				/>
+			</SettingRow>
+			<SettingRow label="Remind me" description={enabled ? undefined : "Turn on a notification channel to choose."}>
 				<SegmentedChoice
 					label="Days before the due date"
 					value={days}

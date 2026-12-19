@@ -65,6 +65,7 @@ DROP FUNCTION IF EXISTS public.get_contribution_summaries(integer,integer);
 \ir ../supabase/migrations/021_handshake.sql
 \ir ../supabase/migrations/022_handshake_sync.sql
 \ir ../supabase/migrations/023_handshake_pairing.sql
+\ir ../supabase/migrations/024_web_reminders.sql
 DO $$
 DECLARE t record;
 BEGIN
@@ -72,7 +73,7 @@ BEGIN
    IF NOT t.rowsecurity THEN RAISE EXCEPTION 'Missing RLS on %',t.tablename; END IF;
    EXECUTE format('DROP POLICY IF EXISTS pholio_jobs ON public.%I',t.tablename);
    EXECUTE format('CREATE POLICY pholio_jobs ON public.%I TO service_role USING (true) WITH CHECK (true)',t.tablename);
-   IF t.tablename NOT IN ('magic_link_sends','notification_sends','notifications') THEN
+   IF t.tablename NOT IN ('magic_link_sends','notification_sends','notifications','push_subscriptions','notification_deliveries') THEN
      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated',t.tablename);
    END IF;
  END LOOP;

@@ -10,5 +10,5 @@ export function isAuthRoute(pathname: string): boolean {
  * Check if route is public (doesn't require auth).
  */
 export function isPublicRoute(pathname: string): boolean {
-	return PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
+	return pathname === "/reminders-sw.js" || PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
 }

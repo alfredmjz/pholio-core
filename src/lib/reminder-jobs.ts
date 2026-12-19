@@ -1,22 +1,17 @@
 import type { PostgrestClient as SupabaseClient } from "@supabase/postgrest-js";
 import { enteredStatement, statementLedgerSince, type StatementLedgerRow } from "@/lib/credit-card-statement";
 import { getTodayDateString } from "@/lib/date-utils";
-import { sendEmail } from "@/lib/email";
 import { toFormatSettings, type FormatSettings } from "@/lib/format";
-import { Logger } from "@/lib/logger";
 import {
-	buildReminderEmail,
 	findDueReminders,
 	type DueReminder,
 	type ReminderCard,
 	type ReminderFeeAccount,
 	type ReminderRecurring,
 } from "@/lib/reminders";
-import { createAdminClient } from "@/lib/supabase/server";
 
 // Pholio is built around Canadian accounts, so a user who never picked a time zone gets Toronto's.
 export const REMINDER_FALLBACK_TIMEZONE = "America/Toronto";
-const KEEP_DAYS = 60;
 const PAGE_SIZE = 1000;
 
 export interface ReminderUser {
@@ -170,7 +165,12 @@ async function loadStatementLedgers(
 }
 
 export function remindersFor(user: ReminderUser, items: ReminderItems): { today: string; reminders: DueReminder[] } {
-	const today = getTodayDateString(user.timezone || REMINDER_FALLBACK_TIMEZONE);
+	let today: string;
+	try {
+		today = getTodayDateString(user.timezone || REMINDER_FALLBACK_TIMEZONE);
+	} catch {
+		today = getTodayDateString(REMINDER_FALLBACK_TIMEZONE);
+	}
 	return { today, reminders: findDueReminders({ today, leadDays: user.notify_lead_days, ...items }) };
 }
 
@@ -185,126 +185,4 @@ export function reminderLinks(appUrl: string) {
 		logo: `${appUrl}/pholio-icon.gif`,
 		logoStill: `${appUrl}/pholio-icon.png`,
 	};
-}
-
-type AdminClient = ReturnType<typeof createAdminClient>;
-
-/** Adds the in-app reminders; the unique key makes a second run add nothing. */
-async function addInAppReminders(supabase: AdminClient, userId: string, reminders: DueReminder[]): Promise<number> {
-	const { data, error } = await supabase
-		.from("notifications")
-		.upsert(
-			reminders.map((reminder) => ({
-				user_id: userId,
-				kind: reminder.kind,
-				ref_id: reminder.refId,
-				due_date: reminder.dueDate,
-				name: reminder.name,
-				detail: reminder.detail,
-				amount: reminder.amount,
-			})),
-			{ onConflict: "user_id,kind,ref_id,due_date", ignoreDuplicates: true }
-		)
-		.select("id");
-	if (error) throw error;
-	return data?.length ?? 0;
-}
-
-/** Emails the reminders not emailed before. Claims them first, so overlapping runs can't both send. */
-async function emailReminders(
-	supabase: AdminClient,
-	user: ReminderUser,
-	reminders: DueReminder[],
-	appUrl: string
-): Promise<"sent" | "nothing_new" | "failed"> {
-	const { data: claimed, error } = await supabase
-		.from("notification_sends")
-		.upsert(
-			reminders.map((reminder) => ({
-				user_id: user.id,
-				kind: reminder.kind,
-				ref_id: reminder.refId,
-				due_date: reminder.dueDate,
-			})),
-			{ onConflict: "user_id,kind,ref_id,due_date", ignoreDuplicates: true }
-		)
-		.select("id, kind, ref_id, due_date");
-	if (error) throw error;
-	if (!claimed || claimed.length === 0) return "nothing_new";
-
-	const claimedKeys = new Set(claimed.map((row) => `${row.kind}:${row.ref_id}:${row.due_date}`));
-	const fresh = reminders.filter((reminder) =>
-		claimedKeys.has(`${reminder.kind}:${reminder.refId}:${reminder.dueDate}`)
-	);
-
-	const result = await sendEmail({
-		to: user.email,
-		...buildReminderEmail(fresh, formatSettingsFor(user), reminderLinks(appUrl)),
-	});
-	if (result.sent) return "sent";
-
-	// Not sent, so tomorrow's run tries these again.
-	await supabase
-		.from("notification_sends")
-		.delete()
-		.in(
-			"id",
-			claimed.map((row) => row.id)
-		);
-	return "failed";
-}
-
-/**
- * The daily cron job: for each user with reminders on, adds what's due within their lead days to
- * the bell, emails it, or both, once per item and due date. Uses the admin client, so only the
- * authorized cron route may import it.
- */
-export async function sendDueReminders(
-	appUrl: string
-): Promise<{ users: number; inApp: number; emailed: number; failed: number }> {
-	const supabase = createAdminClient();
-
-	const cutoff = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString();
-	const [{ error: sendsError }, { error: notificationsError }] = await Promise.all([
-		supabase.from("notification_sends").delete().lt("created_at", cutoff),
-		supabase.from("notifications").delete().lt("created_at", cutoff),
-	]);
-	if (sendsError || notificationsError) {
-		Logger.error("Could not prune old reminders", { error: sendsError ?? notificationsError });
-	}
-
-	const { data: users, error } = await supabase
-		.from("users")
-		.select("id, email, timezone, locale, default_currency, notify_lead_days, notify_in_app, notify_email")
-		.or("notify_in_app.eq.true,notify_email.eq.true");
-	if (error) throw error;
-	if (!users || users.length === 0) return { users: 0, inApp: 0, emailed: 0, failed: 0 };
-
-	const items = await loadReminderItems(
-		supabase,
-		users.map((user) => user.id)
-	);
-
-	let inApp = 0;
-	let emailed = 0;
-	let failed = 0;
-
-	for (const user of users as ReminderUser[]) {
-		try {
-			const { reminders } = remindersFor(user, items.get(user.id) ?? { cards: [], recurring: [] });
-			if (reminders.length === 0) continue;
-
-			if (user.notify_in_app) inApp += await addInAppReminders(supabase, user.id, reminders);
-			if (user.notify_email) {
-				const outcome = await emailReminders(supabase, user, reminders, appUrl);
-				if (outcome === "sent") emailed++;
-				if (outcome === "failed") failed++;
-			}
-		} catch (userError) {
-			failed++;
-			Logger.error("Could not send reminders for a user", { error: userError, userId: user.id });
-		}
-	}
-
-	return { users: users.length, inApp, emailed, failed };
 }

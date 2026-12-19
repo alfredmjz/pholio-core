@@ -1,21 +1,9 @@
 import { processGlobalMonthlyInterest } from "@/lib/monthly-interest";
-import { withCronAuth } from "@/lib/cron-auth";
-import { Logger } from "@/lib/logger";
-import { NextResponse } from "next/server";
+import { schedules } from "@/lib/job-schedules";
+import { signedJob } from "@/lib/qstash-jobs";
 
-export const dynamic = "force-dynamic";
-
-/** Vercel Cron handler for monthly interest processing. */
-export const GET = withCronAuth("run monthly interest processing", async () => {
-	Logger.info("Starting global monthly interest processing");
-
+export const maxDuration = 300;
+export const POST = signedJob(schedules.interest.path, async () => {
 	const result = await processGlobalMonthlyInterest();
-
-	if (result.success) {
-		Logger.info(`Successfully processed interest for ${result.processed} accounts`);
-		return NextResponse.json({ message: "Success", processed: result.processed });
-	} else {
-		Logger.error(`Failed to process interest: ${result.error}`);
-		return NextResponse.json({ error: result.error }, { status: 500 });
-	}
+	if (!result.success) throw new Error("interest job incomplete");
 });

@@ -78,6 +78,11 @@ try {
     if ($Smoke -or $CIContainer) {
         $password = [guid]::NewGuid().ToString("N")
         Invoke-TestSql "ALTER ROLE pholio_gateway LOGIN PASSWORD '$password'; ALTER ROLE pholio_identity LOGIN PASSWORD '$password';"
+        $env:PHOLIO_REMINDER_FIXTURE = $password
+        try {
+            bun scripts/test-reminder-delivery.ts
+            if ($LASTEXITCODE) { throw "Reminder delivery tests failed" }
+        } finally { $env:PHOLIO_REMINDER_FIXTURE = $null }
         $env:PGPASSWORD = $null
         $env:PGOPTIONS = $null
         $env:PGUSER = $null
@@ -92,6 +97,10 @@ try {
         $env:DEMO_SESSION_SECRET = [guid]::NewGuid().ToString("N")
         $env:NEXT_PUBLIC_SITE_URL = "http://127.0.0.1:3100"
         $env:E2E_REUSE_SERVER = $null
+        # Browser tests stub the PushManager and never contact a push provider.
+        $env:VAPID_PUBLIC_KEY = "browser-fixture"
+        $env:VAPID_PRIVATE_KEY = "browser-fixture"
+        $env:VAPID_SUBJECT = "mailto:test@pholio.test"
         $options = @{ FilePath="bun"; ArgumentList="scripts/neon-mail.ts"; PassThru=$true }
         if ($env:OS -eq "Windows_NT") { $options.WindowStyle = "Hidden" }
         $mail = Start-Process @options

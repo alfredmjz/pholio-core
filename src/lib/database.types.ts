@@ -14,6 +14,7 @@ export interface Database {
 					default_currency: string;
 					locale: string;
 					notify_email: boolean;
+					notify_time: string;
 					notify_lead_days: number;
 					notify_in_app: boolean;
 					changelog_seen_at: string | null;
@@ -31,6 +32,7 @@ export interface Database {
 					default_currency?: string;
 					locale?: string;
 					notify_email?: boolean;
+					notify_time?: string;
 					notify_lead_days?: number;
 					notify_in_app?: boolean;
 					changelog_seen_at?: string | null;
@@ -48,6 +50,7 @@ export interface Database {
 					default_currency?: string;
 					locale?: string;
 					notify_email?: boolean;
+					notify_time?: string;
 					notify_lead_days?: number;
 					notify_in_app?: boolean;
 					changelog_seen_at?: string | null;

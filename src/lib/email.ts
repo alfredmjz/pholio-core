@@ -51,7 +51,7 @@ async function post(url: string, init: RequestInit, label: string): Promise<Send
 	}
 }
 
-export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
+export async function sendEmail(email: OutgoingEmail, idempotencyKey?: string): Promise<SendResult> {
 	const recipient = process.env.PHOLIO_DEV_RECIPIENT;
 	if (
 		(process.env.VERCEL_ENV === "preview" && !recipient) ||
@@ -69,7 +69,11 @@ export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
 			RESEND_URL,
 			{
 				method: "POST",
-				headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+				headers: {
+					...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+					Authorization: `Bearer ${apiKey}`,
+					"Content-Type": "application/json",
+				},
 				body: JSON.stringify({
 					from: `${FROM.name} <${FROM.email}>`,
 					to: [email.to],

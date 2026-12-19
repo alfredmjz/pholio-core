@@ -8,6 +8,7 @@ export interface UserPreferences {
 	notifyInApp: boolean;
 	notifyEmail: boolean;
 	notifyLeadDays: number;
+	notifyTime: string;
 }
 
 type PreferenceColumns = {
@@ -16,6 +17,7 @@ type PreferenceColumns = {
 	notify_in_app?: boolean;
 	notify_email?: boolean;
 	notify_lead_days?: number;
+	notify_time?: string;
 };
 
 /** The users columns to write for a change, or an error naming the first invalid value. */
@@ -40,6 +42,11 @@ export function toPreferenceColumns(
 		if (typeof changes.notifyEmail !== "boolean") return { error: "Invalid reminder setting" };
 		columns.notify_email = changes.notifyEmail;
 	}
+	if (changes.notifyTime !== undefined) {
+		if (typeof changes.notifyTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(changes.notifyTime))
+			return { error: "Choose a valid time" };
+		columns.notify_time = changes.notifyTime;
+	}
 	if (changes.notifyLeadDays !== undefined) {
 		if (!REMINDER_LEAD_DAYS.includes(changes.notifyLeadDays as (typeof REMINDER_LEAD_DAYS)[number])) {
 			return { error: "Pick how many days ahead from the list" };
@@ -56,6 +63,7 @@ export function toUserPreferences(row: Partial<Record<keyof Required<PreferenceC
 	return {
 		defaultCurrency: isCurrency(row.default_currency) ? row.default_currency : "CAD",
 		locale: isFormatLocale(row.locale) ? row.locale : "en-CA",
+		notifyTime: typeof row.notify_time === "string" ? row.notify_time.slice(0, 5) : "09:00",
 		notifyInApp: row.notify_in_app !== false,
 		notifyEmail: row.notify_email === true,
 		notifyLeadDays: REMINDER_LEAD_DAYS.includes(leadDays as (typeof REMINDER_LEAD_DAYS)[number]) ? leadDays : 3,

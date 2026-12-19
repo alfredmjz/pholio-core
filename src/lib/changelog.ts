@@ -13,13 +13,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
 	{
 		id: "2026-12-bill-reminders",
-		date: "2026-12-18",
+		date: "2026-12-19",
 		title: "Bill reminders and Handshake",
 		items: [
 			"Payment reminders are easier to read.",
 			"Dashboard and Recurring show initials until you choose a service logo.",
 			"You can restart Handshake setup or retry a failed sync from Settings.",
 		],
+	},
+	{
+		id: "2026-12-responsive-backgrounds",
+		date: "2026-12-18",
+		title: "Backgrounds on smaller screens",
+		items: ["Adaptive weather and Wind lines now shrink to fit phones and smaller windows."],
 	},
 	{
 		id: "2026-12-handshake",

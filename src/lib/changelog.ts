@@ -12,6 +12,12 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-responsive-backgrounds",
+		date: "2026-12-18",
+		title: "Backgrounds on smaller screens",
+		items: ["Adaptive weather and Wind lines now shrink to fit phones and smaller windows."],
+	},
+	{
 		id: "2026-11-bills-pay-down-debt",
 		date: "2026-11-16",
 		title: "Bills that pay down a mortgage or loan",

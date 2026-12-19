@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { resizeBackdrop } from "@/lib/backdrop-size";
 
 export type FieldLine = {
 	base: number;
@@ -137,6 +138,7 @@ export function LedgerField({ className = "" }: { className?: string }) {
 
 		let width = 0;
 		let height = 0;
+		let scale = 1;
 		let lines: FieldLine[] = [];
 		let pointer: Pointer = null;
 		let frame = 0;
@@ -146,16 +148,12 @@ export function LedgerField({ className = "" }: { className?: string }) {
 		let palette = readPalette(canvas);
 
 		const resize = () => {
-			const rect = canvas.getBoundingClientRect();
-			width = Math.max(1, rect.width);
-			height = Math.max(1, rect.height);
-
-			// Hairlines stay crisp at 1.5x and it is far less to clear and redraw each frame.
-			const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-			canvas.width = Math.round(width * dpr);
-			canvas.height = Math.round(height * dpr);
-			context.setTransform(dpr, 0, 0, dpr, 0, 0);
-
+			const size = resizeBackdrop(canvas);
+			width = size.width;
+			height = size.height;
+			scale = size.scale;
+			pointer = null;
+			context.setTransform(size.pixelRatio, 0, 0, size.pixelRatio, 0, 0);
 			const fresh = makeLines(height);
 			// Same number of lines (the usual case): keep where each one had got to.
 			lines = memory && memory.lines.length === fresh.length ? memory.lines : fresh;
@@ -267,7 +265,7 @@ export function LedgerField({ className = "" }: { className?: string }) {
 			const rect = canvas.getBoundingClientRect();
 			const x = event.clientX - rect.left;
 			const y = event.clientY - rect.top;
-			pointer = x >= 0 && x <= rect.width && y >= 0 && y <= rect.height ? { x, y } : null;
+			pointer = x >= 0 && x <= rect.width && y >= 0 && y <= rect.height ? { x: x / scale, y: y / scale } : null;
 		};
 
 		const handlePointerLeave = () => {

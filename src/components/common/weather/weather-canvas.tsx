@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { resizeBackdrop } from "@/lib/backdrop-size";
 import { readPalette, type Pointer } from "@/components/common/ledger-field";
 import type { Weather } from "@/lib/financial-weather";
 import { createCloudyScene } from "./cloudy";
@@ -53,10 +54,11 @@ export function WeatherCanvas({ weather, className = "" }: { weather: Weather; c
 
 		let width = 0;
 		let height = 0;
-		let dpr = 1;
+		let scale = 1;
+		let pixelRatio = 1;
 		let palette = readPalette(canvas);
 		let strength = readStrength(canvas);
-		let glyphs = new Glyphs(palette, dpr);
+		let glyphs = new Glyphs(palette, pixelRatio);
 		let pointer: Pointer = null;
 		let lastMove = { x: 0, y: 0, at: 0 };
 		const velocity = { x: 0, y: 0 };
@@ -72,10 +74,10 @@ export function WeatherCanvas({ weather, className = "" }: { weather: Weather; c
 		let stillFrame = 0;
 
 		const draw = (delta: number, still: boolean) => {
-			context.setTransform(dpr, 0, 0, dpr, 0, 0);
+			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
 			if (obstaclesStale && content) {
-				obstacles.update(collectObstacles(content, canvas.getBoundingClientRect()), width, height);
+				obstacles.update(collectObstacles(content, canvas.getBoundingClientRect(), scale), width, height);
 				obstaclesStale = false;
 			}
 			const fade = still ? 1 : Math.min(1, shownFor / FADE_IN_SECONDS);
@@ -109,15 +111,15 @@ export function WeatherCanvas({ weather, className = "" }: { weather: Weather; c
 		const drawStill = () => draw(0, true);
 
 		const resize = () => {
-			const rect = canvas.getBoundingClientRect();
-			width = Math.max(1, rect.width);
-			height = Math.max(1, rect.height);
-			const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
-			canvas.width = Math.round(width * nextDpr);
-			canvas.height = Math.round(height * nextDpr);
-			if (nextDpr !== dpr) {
-				dpr = nextDpr;
-				glyphs = new Glyphs(palette, dpr);
+			const size = resizeBackdrop(canvas);
+			width = size.width;
+			height = size.height;
+			scale = size.scale;
+			pointer = null;
+			const nextPixelRatio = size.pixelRatio;
+			if (nextPixelRatio !== pixelRatio) {
+				pixelRatio = nextPixelRatio;
+				glyphs = new Glyphs(palette, pixelRatio);
 			}
 			state.scene.resize(width, height);
 			obstaclesStale = true;
@@ -171,9 +173,9 @@ export function WeatherCanvas({ weather, className = "" }: { weather: Weather; c
 				return;
 			}
 			const rect = canvas.getBoundingClientRect();
-			const x = event.clientX - rect.left;
-			const y = event.clientY - rect.top;
-			const inside = x >= 0 && x <= rect.width && y >= 0 && y <= rect.height;
+			const x = (event.clientX - rect.left) / scale;
+			const y = (event.clientY - rect.top) / scale;
+			const inside = x >= 0 && x <= width && y >= 0 && y <= height;
 			if (inside && pointer && lastMove.at > 0) {
 				const seconds = Math.max(0.008, (event.timeStamp - lastMove.at) / 1000);
 				velocity.x += ((x - lastMove.x) / seconds - velocity.x) * 0.3;
@@ -205,7 +207,7 @@ export function WeatherCanvas({ weather, className = "" }: { weather: Weather; c
 		const themeObserver = new MutationObserver(() => {
 			palette = readPalette(canvas);
 			strength = readStrength(canvas);
-			glyphs = new Glyphs(palette, dpr);
+			glyphs = new Glyphs(palette, pixelRatio);
 			if (reduceMotion.matches) drawStill();
 		});
 		themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });

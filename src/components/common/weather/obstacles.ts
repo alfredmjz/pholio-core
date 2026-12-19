@@ -57,7 +57,7 @@ function isOutline(shape: Element): boolean {
 	return style.stroke !== "none" && !filled;
 }
 
-function chartLines(svg: SVGSVGElement, origin: DOMRect): Point[][] {
+function chartLines(svg: SVGSVGElement, origin: DOMRect, scale: number): Point[][] {
 	const lines: Point[][] = [];
 	svg.querySelectorAll<SVGGeometryElement>("path, polyline, line").forEach((shape) => {
 		if (typeof shape.getTotalLength !== "function" || !isOutline(shape)) return;
@@ -77,7 +77,7 @@ function chartLines(svg: SVGSVGElement, origin: DOMRect): Point[][] {
 		lines.push(
 			cached.points.map((point) => {
 				const screen = point.matrixTransform(matrix);
-				return { x: screen.x - origin.left, y: screen.y - origin.top };
+				return { x: (screen.x - origin.left) / scale, y: (screen.y - origin.top) / scale };
 			})
 		);
 	});
@@ -85,7 +85,7 @@ function chartLines(svg: SVGSVGElement, origin: DOMRect): Point[][] {
 }
 
 /** Sheets as padded boxes, lines of text and chart lines outside sheets, in the canvas's coordinates. */
-export function collectObstacles(root: Element, origin: DOMRect): Obstacles {
+export function collectObstacles(root: Element, origin: DOMRect, scale: number): Obstacles {
 	const rects: Rect[] = [];
 	const halos: Rect[] = [];
 	const lines: Point[][] = [];
@@ -94,10 +94,10 @@ export function collectObstacles(root: Element, origin: DOMRect): Obstacles {
 		if (rect.bottom < origin.top || rect.top > origin.bottom || rect.right < origin.left || rect.left > origin.right)
 			return;
 		to.push({
-			x: rect.left - origin.left - padding,
-			y: rect.top - origin.top - padding,
-			w: rect.width + padding * 2,
-			h: rect.height + padding * 2,
+			x: (rect.left - origin.left - padding) / scale,
+			y: (rect.top - origin.top - padding) / scale,
+			w: (rect.width + padding * 2) / scale,
+			h: (rect.height + padding * 2) / scale,
 		});
 	};
 
@@ -117,7 +117,7 @@ export function collectObstacles(root: Element, origin: DOMRect): Obstacles {
 	root.querySelectorAll<SVGSVGElement>("svg").forEach((svg) => {
 		if (inside(svg, ".surface-sheet")) return;
 		const rect = svg.getBoundingClientRect();
-		if (rect.width > CHART_SIZE && rect.height > CHART_SIZE) lines.push(...chartLines(svg, origin));
+		if (rect.width > CHART_SIZE && rect.height > CHART_SIZE) lines.push(...chartLines(svg, origin, scale));
 	});
 	return { rects, halos, lines };
 }

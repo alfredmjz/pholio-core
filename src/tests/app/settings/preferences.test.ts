@@ -35,7 +35,14 @@ describe("toUserPreferences", () => {
 				notify_email: true,
 				notify_lead_days: 14,
 			})
-		).toEqual({ defaultCurrency: "EUR", locale: "fr-FR", notifyInApp: false, notifyEmail: true, notifyLeadDays: 14 });
+		).toEqual({
+			defaultCurrency: "EUR",
+			locale: "fr-FR",
+			notifyInApp: false,
+			notifyEmail: true,
+			notifyLeadDays: 14,
+			notifyTime: "09:00",
+		});
 	});
 
 	test("falls back to the column defaults when a row predates migration 009", () => {
@@ -45,6 +52,7 @@ describe("toUserPreferences", () => {
 			notifyInApp: true,
 			notifyEmail: false,
 			notifyLeadDays: 3,
+			notifyTime: "09:00",
 		});
 	});
 });

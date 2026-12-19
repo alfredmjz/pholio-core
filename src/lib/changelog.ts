@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 /** What's new in Pholio, newest first. Every user-facing release adds an entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		id: "2026-12-web-reminders",
+		date: "2026-12-19",
+		title: "Payment reminders on your device",
+		items: [
+			"Choose when Pholio checks for upcoming payments and turn on push notifications to get reminders when the app is closed.",
+		],
+	},
+	{
 		id: "2026-12-bill-reminders",
 		date: "2026-12-19",
 		title: "Bill reminders and Handshake",

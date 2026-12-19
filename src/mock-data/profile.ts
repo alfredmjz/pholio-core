@@ -9,6 +9,7 @@ export const sampleProfile = {
 	default_currency: "CAD",
 	locale: "en-CA",
 	notify_email: false,
+	notify_time: "09:00:00",
 	notify_lead_days: 3,
 	notify_in_app: true,
 	changelog_seen_at: null,

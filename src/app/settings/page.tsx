@@ -1,3 +1,4 @@
+import { vapidSettings } from "@/lib/web-push";
 import { getAccounts } from "@/app/accounts/actions";
 import { getAllocation, getAllocationSummary, getUserTemplates } from "@/app/allocations/actions";
 import { SurfacePage } from "@/components/layout/surface-page";
@@ -74,6 +75,9 @@ export default async function SettingsPage() {
 						notifyInApp={preferences.notifyInApp}
 						notifyEmail={preferences.notifyEmail}
 						leadDays={preferences.notifyLeadDays}
+						notifyTime={preferences.notifyTime}
+						timezone={timezone || "America/Toronto"}
+						pushKey={isSampleData ? undefined : vapidSettings()?.publicKey}
 					/>
 					<PluginsSection email={email ?? ""} origin={isSampleData ? null : syncOrigin()} sample={isSampleData} />
 					<DataSection isSampleData={isSampleData} />

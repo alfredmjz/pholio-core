@@ -1,9 +1,10 @@
 // Runs a cron route against the local dev server the way Vercel does, with the CRON_SECRET from
-// src/.env.local (Bun loads it). Usage: bun run cron send-reminders
+// src/.env.local (Bun loads it). Usage: bun run cron post-account-charges
 // The job acts on every user in the database the app is connected to.
 
 async function runCron() {
-	const job = process.argv[2] ?? "send-reminders";
+	const job = process.argv[2];
+	if (!job) throw new Error("Specify the cron job to run.");
 	const secret = process.env.CRON_SECRET;
 	const baseUrl = process.env.CRON_BASE_URL ?? "http://localhost:3000";
 

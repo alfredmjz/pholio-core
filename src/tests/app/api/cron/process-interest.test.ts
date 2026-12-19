@@ -21,12 +21,15 @@ function cronRequest(authorization?: string) {
 
 describe("monthly interest cron route", () => {
 	const originalSecret = process.env.CRON_SECRET;
+	const originalEnvironment = process.env.VERCEL_ENV;
 
 	beforeEach(() => {
 		processGlobalMonthlyInterest.mockClear();
 	});
 
 	afterEach(() => {
+		if (originalEnvironment === undefined) delete process.env.VERCEL_ENV;
+		else process.env.VERCEL_ENV = originalEnvironment;
 		if (originalSecret === undefined) delete process.env.CRON_SECRET;
 		else process.env.CRON_SECRET = originalSecret;
 	});
@@ -45,6 +48,13 @@ describe("monthly interest cron route", () => {
 
 		expect((await GET(cronRequest())).status).toBe(401);
 		expect((await GET(cronRequest("Bearer wrong-secret"))).status).toBe(401);
+		expect(processGlobalMonthlyInterest).not.toHaveBeenCalled();
+	});
+
+	test("previews refuse jobs even with the matching secret", async () => {
+		process.env.VERCEL_ENV = "preview";
+		process.env.CRON_SECRET = "test-cron-secret";
+		expect((await GET(cronRequest("Bearer test-cron-secret"))).status).toBe(404);
 		expect(processGlobalMonthlyInterest).not.toHaveBeenCalled();
 	});
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
@@ -36,50 +36,31 @@ export function ServiceAutocomplete({
 	const [highlightedIndex, setHighlightedIndex] = useState(-1);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
-	const debounceRef = useRef<NodeJS.Timeout | null>(null);
-
-	// Fetch suggestions from API
-	const fetchSuggestions = useCallback(async (query: string) => {
-		if (query.length < 2) {
-			setSuggestions([]);
-			return;
-		}
-
-		setIsLoading(true);
-		try {
-			const response = await fetch(`/api/logos/search?q=${encodeURIComponent(query)}`);
-			const data = await response.json();
-
-			if (data.results) {
-				setSuggestions(data.results);
-				setIsOpen(data.results.length > 0);
-			} else {
-				setSuggestions([]);
-			}
-		} catch (error) {
-			console.error("Error fetching suggestions:", error);
-			setSuggestions([]);
-		} finally {
-			setIsLoading(false);
-		}
-	}, []);
-
-	// Debounced search
+	const [message, setMessage] = useState("");
+	const [query, setQuery] = useState("");
 	useEffect(() => {
-		if (debounceRef.current) {
-			clearTimeout(debounceRef.current);
-		}
-
-		debounceRef.current = setTimeout(() => {
-			fetchSuggestions(value);
-		}, 300);
-
-		return () => {
-			if (debounceRef.current) {
-				clearTimeout(debounceRef.current);
+		if (query.length < 2 || query !== value) return;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			setIsLoading(true);
+			try {
+				const response = await fetch(`/api/logos/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+				const data = await response.json();
+				if (controller.signal.aborted || document.activeElement !== inputRef.current) return;
+				setMessage(!response.ok ? "Logo search is unavailable." : data.results?.length ? "" : "No companies found.");
+				setSuggestions(data.results ?? []);
+				setIsOpen(!!data.results?.length);
+			} catch {
+				if (!controller.signal.aborted) setMessage("Logo search is unavailable.");
+			} finally {
+				if (!controller.signal.aborted) setIsLoading(false);
 			}
+		}, 300);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
 		};
-	}, [value, fetchSuggestions]);
+	}, [query, value]);
 
 	// Handle click outside to close dropdown
 	useEffect(() => {
@@ -120,6 +101,7 @@ export function ServiceAutocomplete({
 	};
 
 	const selectSuggestion = (suggestion: BrandSuggestion) => {
+		setQuery("");
 		onChange(suggestion.name, suggestion.domain);
 		setIsOpen(false);
 		setHighlightedIndex(-1);
@@ -132,9 +114,18 @@ export function ServiceAutocomplete({
 				<Input
 					ref={inputRef}
 					value={value}
-					onChange={(e) => onChange(e.target.value)}
+					onChange={(e) => {
+						setSuggestions([]);
+						setHighlightedIndex(-1);
+						setIsOpen(false);
+						setIsLoading(false);
+						setMessage("");
+						setQuery(e.target.value);
+						onChange(e.target.value);
+					}}
 					onFocus={() => suggestions.length > 0 && setIsOpen(true)}
 					onKeyDown={handleKeyDown}
+					aria-label={placeholder}
 					placeholder={placeholder}
 					className={className}
 					disabled={disabled}
@@ -146,7 +137,11 @@ export function ServiceAutocomplete({
 				)}
 			</div>
 
-			{/* Dropdown */}
+			{message && (
+				<p role="status" className="type-caption text-muted-foreground">
+					{message}
+				</p>
+			)}
 			{isOpen && suggestions.length > 0 && (
 				<div className="absolute z-50 mt-1.5 max-h-60 w-full overflow-auto rounded-2xl border border-border/80 bg-popover p-1.5 shadow-raised">
 					{suggestions.map((suggestion, index) => (

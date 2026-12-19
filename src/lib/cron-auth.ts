@@ -7,6 +7,7 @@ import { Logger } from "@/lib/logger";
  */
 export function withCronAuth(label: string, handler: (request: Request) => Promise<Response>) {
 	return async function GET(request: Request): Promise<Response> {
+		if (process.env.VERCEL_ENV === "preview") return new Response(null, { status: 404 });
 		const cronSecret = process.env.CRON_SECRET;
 		if (!cronSecret) {
 			Logger.error(`CRON_SECRET is not set; refusing to ${label}`);

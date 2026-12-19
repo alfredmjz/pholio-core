@@ -1,3 +1,4 @@
+import { trackServerRequests } from "./support/settle";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -25,8 +26,10 @@ export const test = base.extend<{ pageProblems: string[] }>({
 	pageProblems: [
 		async ({ page, baseURL }, use) => {
 			const problems: string[] = [];
+			trackServerRequests(page);
 			page.on("pageerror", (error) => {
-				if (!isBenignBrowserError(error.message)) problems.push(`Uncaught error: ${error.message}`);
+				if (!isBenignBrowserError(error.message))
+					problems.push(`Uncaught error: ${error.message} on ${new URL(page.url()).pathname}`);
 			});
 			page.on("response", (response) => {
 				const url = response.url();

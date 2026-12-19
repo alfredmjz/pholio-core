@@ -1,114 +1,37 @@
-/**
- * Logo Caching API Route
- *
- * Proxies requests to logo.dev API and caches responses in Redis.
- * Benefits:
- * - Reduces external API calls
- * - Faster subsequent loads for all users
- * - API token hidden from client
- *
- * Cache TTL: 7 days (logos rarely change)
- */
-
-import { NextRequest, NextResponse } from "next/server";
-import { cacheGet, cacheSet, CACHE_KEYS, CACHE_TTL } from "@/lib/redis";
+import { type NextRequest, NextResponse } from "next/server";
+import { LOGO_MAX_AGE, logoCache } from "@/lib/logo-cache";
+import { logoUrl } from "@/lib/service-logo";
 import { Logger } from "@/lib/logger";
 
-// Response type for cached logos
-interface CachedLogo {
-	/** Base64 encoded image data */
-	data: string;
-	/** Content-Type header from original response */
-	contentType: string;
-	/** Timestamp when cached */
-	cachedAt: number;
-}
-
-export async function GET(request: NextRequest, { params }: { params: Promise<{ domain: string }> }) {
-	const { domain } = await params;
-
-	if (!domain) {
-		return NextResponse.json({ error: "Domain is required" }, { status: 400 });
-	}
-
-	// Normalize domain (remove protocol, trailing slashes, etc.)
-	const normalizedDomain = domain
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ domain: string }> }) {
+	const domain = (await params).domain
+		?.trim()
 		.toLowerCase()
 		.replace(/^https?:\/\//, "")
 		.replace(/\/$/, "");
-
-	const cacheKey = CACHE_KEYS.logo(normalizedDomain);
-
-	// 1. Try to get from Redis cache first
+	if (!domain || domain.includes("/")) return NextResponse.json({ error: "Domain is required" }, { status: 400 });
 	try {
-		const cached = await cacheGet(cacheKey);
-		if (cached) {
-			const parsedCache: CachedLogo = JSON.parse(cached);
-
-			// Return cached image with appropriate headers
-			const imageBuffer = Buffer.from(parsedCache.data, "base64");
-			return new NextResponse(imageBuffer, {
-				status: 200,
-				headers: {
-					"Content-Type": parsedCache.contentType,
-					"Cache-Control": "public, max-age=604800, immutable", // 7 days browser cache
-					"X-Cache": "HIT",
-				},
-			});
-		}
-	} catch (error) {
-		Logger.warn("Cache read error", { error });
-		// Continue to fetch from origin
-	}
-
-	// 2. Fetch from logo.dev API
-	const logoDevToken = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN;
-
-	if (!logoDevToken) {
-		Logger.warn("NEXT_PUBLIC_LOGO_DEV_TOKEN not configured");
-		return NextResponse.json({ error: "Logo service not configured" }, { status: 503 });
-	}
-
-	const logoUrl = `https://img.logo.dev/${normalizedDomain}?token=${logoDevToken}`;
-
-	try {
-		const response = await fetch(logoUrl, {
-			headers: {
-				Accept: "image/*",
-			},
+		const { value, hit } = await logoCache.image(domain, async () => {
+			const token = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN;
+			if (!token) throw NextResponse.json({ error: "Logo service not configured" }, { status: 503 });
+			const url = logoUrl(domain, token);
+			if (!url) throw NextResponse.json({ error: "Invalid logo configuration or domain" }, { status: 400 });
+			const response = await fetch(url, { headers: { Accept: "image/*" } });
+			if (!response.ok) throw NextResponse.json({ error: "Logo not found" }, { status: response.status });
+			const contentType = response.headers.get("content-type") || "image/png";
+			if (!contentType.startsWith("image/")) throw NextResponse.json({ error: "Invalid logo" }, { status: 502 });
+			return { contentType, data: Buffer.from(await response.arrayBuffer()).toString("base64") };
 		});
-
-		if (!response.ok) {
-			// Logo not found or error from logo.dev
-			return NextResponse.json({ error: "Logo not found" }, { status: response.status });
-		}
-
-		const contentType = response.headers.get("content-type") || "image/png";
-		const imageBuffer = await response.arrayBuffer();
-		const base64Data = Buffer.from(imageBuffer).toString("base64");
-
-		// 3. Cache the result in Redis (async, don't block response)
-		const cacheData: CachedLogo = {
-			data: base64Data,
-			contentType,
-			cachedAt: Date.now(),
-		};
-
-		cacheSet(cacheKey, JSON.stringify(cacheData), { ttl: CACHE_TTL.LOGO }).catch((err) =>
-			Logger.error("Failed to cache logo", { error: err })
-		);
-
-		// 4. Return the image
-		return new NextResponse(Buffer.from(imageBuffer), {
-			status: 200,
+		return new NextResponse(Buffer.from(value.data, "base64"), {
 			headers: {
-				"Content-Type": contentType,
-				"Cache-Control": "public, max-age=604800, immutable", // 7 days browser cache
-				"X-Cache": "MISS",
+				"Content-Type": value.contentType,
+				"Cache-Control": "public, max-age=" + LOGO_MAX_AGE + ", immutable",
+				"X-Cache": hit ? "HIT" : "MISS",
 			},
 		});
 	} catch (error) {
-		Logger.error("Error fetching logo", { error, statusCode: 500 });
+		if (error instanceof NextResponse) return error;
+		Logger.error("Error fetching logo", { statusCode: 500 });
 		return NextResponse.json({ error: "Failed to fetch logo" }, { status: 500 });
 	}
 }

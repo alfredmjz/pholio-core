@@ -1,3 +1,4 @@
+import { settle } from "@/e2e/support/settle";
 import { test, expect, expectNoHorizontalScroll, openDialog, SIGNED_OUT, uniqueName } from "@/e2e/fixtures";
 import { signInNewUser } from "@/e2e/support/users";
 import type { Page } from "@playwright/test";
@@ -16,6 +17,7 @@ const ROOM_TERM: Record<string, string> = {
 };
 
 async function createRegisteredAccount(page: Page, plan: string, accountName: string, room?: string) {
+	await settle(page);
 	await page.goto("/accounts");
 	const addDialog = page.getByRole("dialog", { name: "Add account" });
 	await openDialog(page.getByRole("button", { name: /Add account/i }), addDialog);

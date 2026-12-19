@@ -63,6 +63,7 @@ interface DetailsStepProps {
 	onFieldConfigChange: (config: AccountFieldConfig) => void;
 	contribution: ContributionRoomFormValues;
 	planRooms: ContributionRoomSetting[];
+	loadingRooms: boolean;
 	onContributionChange: (changes: Partial<ContributionRoomFormValues>) => void;
 	feeTerms: FeeTermsFormValues;
 	onFeeTermsChange: (changes: Partial<FeeTermsFormValues>) => void;
@@ -115,6 +116,7 @@ export function DetailsStep({
 	onFieldConfigChange,
 	contribution,
 	planRooms,
+	loadingRooms,
 	onContributionChange,
 	feeTerms,
 	onFeeTermsChange,
@@ -310,6 +312,7 @@ export function DetailsStep({
 				<ContributionRoomFields
 					values={contribution}
 					planRooms={planRooms}
+					loadingRooms={loadingRooms}
 					onChange={onContributionChange}
 					error={errors.contribution_room}
 				/>

@@ -35,6 +35,7 @@ interface AllocationsDashboardViewProps {
 	today: string;
 	summary: AllocationSummary;
 	categories: AllocationCategory[];
+	pending?: import("../handshake/sync").PendingBill[];
 	transactions: Transaction[];
 	accounts: AccountWithType[];
 	contributions: AllocationContributions;
@@ -82,6 +83,7 @@ interface AllocationsDashboardViewProps {
 }
 
 export function AllocationsDashboardView({
+	pending = [],
 	isRefetching,
 	isChangingMonth = false,
 	currentMonth,
@@ -164,6 +166,7 @@ export function AllocationsDashboardView({
 					/>
 
 					<TransactionLedger
+						pending={pending}
 						transactions={transactions}
 						categories={categories}
 						accounts={accounts}

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for posting recurring transfers to both accounts (migration 016).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- An occurrence is inserted the way payRecurringExpense and the auto-post sync insert it:

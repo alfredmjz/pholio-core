@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { HandshakeDialog } from "../handshake/dialog";
+
 import { Button } from "@/components/ui/button";
-import { Download, FolderInput, FolderPlus, MoreHorizontal } from "lucide-react";
+import { Download, FolderInput, FolderPlus, Handshake, MoreHorizontal } from "lucide-react";
 import { MonthSelector } from "@/components/month-selector";
 import {
 	DropdownMenu,
@@ -37,6 +40,7 @@ export function AllocationsHeader({
 	onSaveTemplate,
 	onImportTemplate,
 }: AllocationsHeaderProps) {
+	const [importing, setImporting] = useState(false);
 	const { ref, scrolled } = useScrolled<HTMLElement>();
 
 	return (
@@ -67,6 +71,10 @@ export function AllocationsHeader({
 									Import a template
 								</DropdownMenuItem>
 							)}
+							<DropdownMenuItem onSelect={() => setImporting(true)}>
+								<Handshake className="mr-2 h-4 w-4" />
+								Import from Handshake
+							</DropdownMenuItem>
 							<DropdownMenuItem onClick={onSaveTemplate}>
 								<FolderPlus className="mr-2 h-4 w-4" />
 								Save as template
@@ -78,6 +86,12 @@ export function AllocationsHeader({
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
+					{importing && (
+						<HandshakeDialog
+							month={currentMonth.year + "-" + String(currentMonth.month).padStart(2, "0")}
+							close={() => setImporting(false)}
+						/>
+					)}
 
 					<AddTransactionButton
 						categories={categories}

@@ -116,6 +116,7 @@ CREATE TRIGGER on_auth_user_email_updated
 -- STORAGE: avatars bucket
 -- =============================================================================
 
+DO $storage$ BEGIN IF to_regclass('storage.buckets') IS NOT NULL THEN
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('avatars', 'avatars', true)
 ON CONFLICT (id) DO NOTHING;
@@ -129,3 +130,4 @@ DROP POLICY IF EXISTS "Anyone can upload an avatar" ON storage.objects;
 CREATE POLICY "Anyone can upload an avatar"
   ON storage.objects FOR INSERT
   WITH CHECK ( bucket_id = 'avatars' );
+END IF; END $storage$;

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for refund rows in account_transactions (migration 014).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- Rows are written the way createUnifiedTransaction writes them: an income-side refund

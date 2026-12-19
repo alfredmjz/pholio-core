@@ -6,6 +6,7 @@ import { ControlBasedDialog } from "@/components/dialogWrapper";
 import { DialogFooter } from "@/components/ui/dialog";
 import { CancelShortcut, SubmitShortcut } from "@/components/common/dialog-shortcuts";
 import { Button } from "@/components/ui/button";
+import { RecurringLogoPicker } from "./recurring-logo-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -52,8 +53,10 @@ export function EditRecurringDialog({
 	const isTransfer = formData.category === "transfer";
 
 	useEffect(() => {
-		if (expense) setFormData(expenseToForm(expense, { reactivating: forceActiveOnSave }));
-	}, [expense, forceActiveOnSave]);
+		if (expense && open) {
+			setFormData(expenseToForm(expense, { reactivating: forceActiveOnSave }));
+		}
+	}, [expense, forceActiveOnSave, open]);
 
 	const handleSubmit = async () => {
 		if (!expense) return;
@@ -67,13 +70,7 @@ export function EditRecurringDialog({
 
 		setIsSubmitting(true);
 		try {
-			const payload: Partial<RecurringExpense> = {
-				...formToPayload(formData, validation),
-				meta_data: {
-					...(expense.meta_data as any),
-					is_automated: formData.is_automated,
-				},
-			};
+			const payload: Partial<RecurringExpense> = formToPayload(formData, validation, expense.meta_data);
 
 			if (forceActiveOnSave) {
 				payload.is_active = true;
@@ -134,9 +131,15 @@ export function EditRecurringDialog({
 					<Input
 						value={formData.name}
 						onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-						placeholder="Netflix, Rent, etc."
+						placeholder={isTransfer ? "TFSA contribution, savings, etc." : "Netflix, Rent, etc."}
 						className="h-10"
 					/>
+					{!isTransfer && (
+						<RecurringLogoPicker
+							domain={formData.logoDomain}
+							onChange={(logoDomain) => setFormData({ ...formData, logoDomain })}
+						/>
+					)}
 				</div>
 				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<div className="space-y-2">

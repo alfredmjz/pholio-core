@@ -1,6 +1,5 @@
 import { test as setup, expect } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
-import { loadLocalSupabase } from "./support/local-supabase";
+import { adminClient } from "@/e2e/support/neon";
 
 const AUTH_FILE = "e2e/.auth/user.json";
 
@@ -12,10 +11,7 @@ const AUTH_FILE = "e2e/.auth/user.json";
  * is needed between runs. The real email path is covered by e2e/full/magic-link.spec.ts.
  */
 setup("sign in with a magic link", async ({ page }) => {
-	const supabase = loadLocalSupabase();
-	const admin = createClient(supabase.url, supabase.secretKey, {
-		auth: { autoRefreshToken: false, persistSession: false },
-	});
+	const admin = adminClient();
 
 	const email = `e2e-${Date.now()}@pholio.test`;
 	const created = await admin.auth.admin.createUser({ email, email_confirm: true });
@@ -25,7 +21,7 @@ setup("sign in with a magic link", async ({ page }) => {
 	expect(error, error?.message).toBeNull();
 
 	const tokenHash = data.properties!.hashed_token;
-	await page.goto(`/confirm?token_hash=${tokenHash}&type=magiclink&next=/dashboard`);
+	await page.goto(`/confirm?token_hash=${tokenHash}&type=email&next=/dashboard`);
 
 	// A new account sets its name first; later sign-ins go straight to the dashboard.
 	await expect(page).toHaveURL(/\/welcome$/);

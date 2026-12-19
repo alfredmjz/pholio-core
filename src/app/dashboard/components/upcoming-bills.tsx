@@ -63,7 +63,7 @@ export function UpcomingBills({ bills }: { bills: UpcomingBill[] }) {
 								</div>
 								<ServiceLogo
 									name={bill.name}
-									serviceProvider={bill.serviceProvider}
+									domain={bill.logoDomain}
 									className="h-7 w-7 shrink-0"
 									width={28}
 									height={28}

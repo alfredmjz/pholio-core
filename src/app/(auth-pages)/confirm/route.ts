@@ -1,4 +1,3 @@
-import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 
@@ -12,27 +11,13 @@ import { needsOnboarding, onboardingPath, safeNextPath } from "@/lib/onboarding"
 
 export async function GET(request: NextRequest) {
 	const { searchParams } = new URL(request.url);
-	const code = searchParams.get("code");
 	const token_hash = searchParams.get("token_hash");
-	const type = searchParams.get("type") as EmailOtpType | null;
+	const type = searchParams.get("type");
 	const next = safeNextPath(searchParams.get("next"));
 
+	const login = await createClient();
+	const verified = token_hash && type === "email" && !(await login.auth.verifyOtp({ token_hash })).error;
 	const supabase = await createClient();
-
-	// The email template links here with `?token_hash=...&type=email`, which works in any
-	// browser. A PKCE `?code=...` only works in the browser that requested the link (it
-	// needs that browser's code-verifier cookie), so it is kept for older emails only.
-	let verified = false;
-	if (token_hash && type) {
-		const { error } = await supabase.auth.verifyOtp({ type, token_hash });
-		verified = !error;
-		if (error) Logger.warn("verifyOtp failed during confirm", { type, error: error.message });
-	} else if (code) {
-		const { error } = await supabase.auth.exchangeCodeForSession(code);
-		verified = !error;
-		if (error) Logger.warn("exchangeCodeForSession failed during confirm", { error: error.message });
-	}
-
 	if (verified) {
 		// Signing in always ends the demo session.
 		const cookieStore = await cookies();

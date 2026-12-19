@@ -1,14 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
+import { settle } from "@/e2e/support/settle";
+import { adminClient } from "@/e2e/support/neon";
 import type { Page } from "@playwright/test";
 import { test, expect, SIGNED_OUT } from "@/e2e/fixtures";
-import { loadLocalSupabase } from "@/e2e/support/local-supabase";
 
 test.use({ storageState: SIGNED_OUT });
-
-function adminClient() {
-	const supabase = loadLocalSupabase();
-	return createClient(supabase.url, supabase.secretKey, { auth: { autoRefreshToken: false, persistSession: false } });
-}
 
 /** Creates a user and opens their sign-in link; `next` is where the link says to go. */
 async function signIn(page: Page, label: string, next = "/dashboard") {
@@ -18,9 +13,8 @@ async function signIn(page: Page, label: string, next = "/dashboard") {
 	expect(created.error, created.error?.message).toBeNull();
 	const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
 	expect(error, error?.message).toBeNull();
-	await page.goto(
-		`/confirm?token_hash=${data.properties!.hashed_token}&type=magiclink&next=${encodeURIComponent(next)}`
-	);
+	await settle(page);
+	await page.goto(`/confirm?token_hash=${data.properties!.hashed_token}&type=email&next=${encodeURIComponent(next)}`);
 	return created.data.user!.id;
 }
 
@@ -42,6 +36,7 @@ test("a new account names itself once, then goes where the link pointed", async 
 	expect(profile?.timezone).toBeTruthy();
 
 	// Done once: the page sends them on.
+	await settle(page);
 	await page.goto("/welcome");
 	await expect(page).toHaveURL(/\/dashboard$/);
 	// The greeting uses the first name.
@@ -55,6 +50,7 @@ test("an existing account without a name is asked before the dashboard", async (
 	await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 });
 
 	await adminClient().from("users").update({ full_name: null }).eq("id", userId);
+	await settle(page);
 	await page.goto("/dashboard");
 	await expect(page).toHaveURL(/\/welcome$/);
 });

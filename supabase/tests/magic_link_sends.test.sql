@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for the magic link send limits (migration 020).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 --
 -- Limits: 60 s between links for one email, 5 links per email per rolling hour, 20 links per IP
 -- per rolling hour. now() is fixed inside the transaction, so sends are placed at exact offsets

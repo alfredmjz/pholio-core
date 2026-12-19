@@ -1,10 +1,5 @@
-/**
- * Database Migration Script
- * Run this script to apply all database migrations to Supabase
- *
- * Usage: bun scripts/migrate.js
- */
-
+// Generate a review bundle only. The Neon installer also provisions roles and grants.
+import { checkMigrations } from "./migrations.mjs";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -12,61 +7,16 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load environment variables
-function loadEnv() {
-	const envPath = path.join(__dirname, "../src/.env.local");
-	if (fs.existsSync(envPath)) {
-		console.log(`🔄 Loading environment variables from ${envPath}`);
-		const envContent = fs.readFileSync(envPath, "utf8");
-		envContent.split("\n").forEach((line) => {
-			const match = line.match(/^([^=:#]+?)\s*=\s*(.*)?\s*$/);
-			if (match) {
-				const key = match[1];
-				const value = match[2] || "";
-				if (!process.env[key]) {
-					process.env[key] = value.replace(/^['"]|['"]$/g, "");
-				}
-			}
-		});
-	}
-}
-
-loadEnv();
-
-// Read all migration files
-function getMigrationFiles() {
-	const migrationsDir = path.join(__dirname, "../supabase/migrations");
-
-	if (!fs.existsSync(migrationsDir)) {
-		console.error("❌ Error: migrations directory not found at", migrationsDir);
-		process.exit(1);
-	}
-
-	const files = fs
-		.readdirSync(migrationsDir)
-		.filter((file) => file.endsWith(".sql") && file !== "000_destroy_and_reset.sql")
-		.sort(); // Sort to ensure order
-
-	return files.map((file) => ({
-		name: file,
-		path: path.join(migrationsDir, file),
-		content: fs.readFileSync(path.join(migrationsDir, file), "utf8"),
-	}));
-}
-
 // Main migration function
 async function runMigrations() {
 	console.log("════════════════════════════════════════════════════════════");
 	console.log("  📋 Pholio Database Migration Tool");
 	console.log("════════════════════════════════════════════════════════════\n");
 
-	const migrations = getMigrationFiles();
-
-	if (migrations.length === 0) {
-		console.error("❌ Error: No migration files found");
-		console.error("   Expected location: supabase/migrations/*.sql");
-		process.exit(1);
-	}
+	const migrations = checkMigrations().map((name) => ({
+		name,
+		content: fs.readFileSync(path.join(__dirname, "../supabase/migrations", name), "utf8"),
+	}));
 
 	console.log(`📝 Found ${migrations.length} migration file(s):\n`);
 	migrations.forEach((m, i) => {
@@ -88,18 +38,7 @@ async function runMigrations() {
 	combinedSQL += `-- Total migrations: ${migrations.length}\n`;
 	combinedSQL += "-- ════════════════════════════════════════════════════════════\n";
 	combinedSQL += "--\n";
-	combinedSQL += "-- Run this same file on a new project and on an existing database (production included):\n";
-	combinedSQL += "-- every migration must be additive and safe to re-run (AGENTS.md, Migrations).\n";
-	combinedSQL += "--\n";
-	combinedSQL += "-- INSTRUCTIONS:\n";
-	combinedSQL += "-- 1. Copy ALL content from this file (Ctrl+A, Ctrl+C)\n";
-	combinedSQL += "-- 2. Go to: https://supabase.com/dashboard → Your Project\n";
-	combinedSQL += '-- 3. Click "SQL Editor" in the left sidebar\n';
-	combinedSQL += "-- 4. Create a new query\n";
-	combinedSQL += "-- 5. Paste this content (Ctrl+V)\n";
-	combinedSQL += '-- 6. Click "Run" (or press Ctrl+Enter)\n';
-	combinedSQL += "--\n";
-	combinedSQL += "-- ════════════════════════════════════════════════════════════\n\n";
+	combinedSQL += "-- For review only. Use neon/install.sql for schema installation including roles and grants.\n\n";
 
 	migrations.forEach((migration, index) => {
 		combinedSQL += "\n";
@@ -124,29 +63,7 @@ async function runMigrations() {
 	console.log("📄 File location:");
 	console.log(`   ${outputPath}\n`);
 
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-	console.log("  📋 NEXT STEPS:");
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-	console.log("");
-	console.log("  1. Open: supabase/generated/combined-migrations.sql");
-	console.log("  2. Select all content (Ctrl+A) and copy (Ctrl+C)");
-	console.log("  3. Go to: https://supabase.com/dashboard");
-	console.log("  4. Select your project → SQL Editor → New query");
-	console.log("  5. Paste the SQL (Ctrl+V)");
-	console.log('  6. Click "Run" to apply the migrations (new or existing database)');
-	console.log("");
-	console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-	console.log("");
-	console.log("💡 Why manual execution?");
-	console.log("   For security, Supabase requires database changes to be reviewed");
-	console.log("   and executed through their dashboard. This ensures you see exactly");
-	console.log("   what changes are being made to your database.");
-	console.log("");
-	console.log("   (Automated execution would require a Service Role Key with full");
-	console.log("   admin access, which is a security risk to store in your project)");
-	console.log("");
-	console.log("📖 For detailed instructions, see: README.md");
-	console.log("");
+	console.log("Review bundle only. No database changes were applied.");
 }
 
 // Run the migrations

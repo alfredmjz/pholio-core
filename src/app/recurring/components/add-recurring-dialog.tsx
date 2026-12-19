@@ -16,7 +16,7 @@ import { formatDateString, parseLocalDate } from "@/lib/date-utils";
 import { ArrowLeftRight, CircleDollarSign, CreditCard, House } from "lucide-react";
 import { toast } from "sonner";
 import { ServiceLogo } from "@/components/service-logo";
-import { ServiceAutocomplete } from "@/components/service-autocomplete";
+import { RecurringLogoPicker } from "./recurring-logo-picker";
 import { ProminentAmountInput } from "@/components/ProminentAmountInput";
 import { sanitizePositiveIntegerInput } from "@/lib/input-utils";
 import type { AccountWithType } from "@/app/accounts/types";
@@ -80,9 +80,6 @@ const PRESET_PROVIDERS = [
 const INITIAL_FORM = {
 	...emptyRecurringForm(),
 	from_account_id: "",
-	service_provider: "",
-	isCustom: false,
-	meta_data: {} as Record<string, any>,
 };
 
 export function AddRecurringDialog({
@@ -95,21 +92,16 @@ export function AddRecurringDialog({
 	const [step, setStep] = useState(1);
 	const [formData, setFormData] = useState({ ...INITIAL_FORM, next_due_date: new Date() });
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
 	const isTransfer = formData.category === "transfer";
 
 	const handleProviderSelect = (provider: (typeof PRESET_PROVIDERS)[number]) => {
 		const isCustom = provider.isCustom === true;
-		const isGeneric = provider.isGeneric === true;
-
 		setFormData({
 			...formData,
+			logoDomain: provider.domain ?? undefined,
 			name: isCustom || provider.category === "transfer" ? "" : provider.name,
 			category: provider.category,
 			to_account_id: provider.category === formData.category ? formData.to_account_id : "",
-			service_provider: isCustom || isGeneric ? "" : provider.id,
-			isCustom: isCustom,
-			meta_data: isGeneric ? { no_logo_lookup: true } : {},
 		});
 		setStep(2);
 	};
@@ -125,30 +117,10 @@ export function AddRecurringDialog({
 
 		setIsSubmitting(true);
 		try {
-			let serviceProvider: string | null = formData.service_provider;
-			let metaData = { ...formData.meta_data };
-
-			if (formData.isCustom) {
-				if (selectedDomain) {
-					serviceProvider = selectedDomain.replace(/\.com$|\.io$|\.org$/, "");
-					metaData.domain = selectedDomain;
-				} else {
-					serviceProvider = formData.name
-						.toLowerCase()
-						.replace(/\s+/g, "")
-						.replace(/[^a-z0-9]/g, "");
-				}
-			}
-
 			const result = await addRecurringExpense({
 				...formToPayload(shared, validation),
-				service_provider: isTransfer ? null : serviceProvider,
 				is_active: true,
 				currency: "USD",
-				meta_data: {
-					...metaData,
-					is_automated: formData.is_automated,
-				},
 			});
 
 			if (result.ok) {
@@ -157,8 +129,7 @@ export function AddRecurringDialog({
 				onOpenChange(false);
 
 				setStep(1);
-				setSelectedDomain(null);
-				setFormData({ ...INITIAL_FORM, next_due_date: new Date(), meta_data: {} });
+				setFormData({ ...INITIAL_FORM, next_due_date: new Date() });
 			} else {
 				toast.error("Couldn't save the recurring item", {
 					description: result.error.message,
@@ -215,7 +186,7 @@ export function AddRecurringDialog({
 								) : (
 									<ServiceLogo
 										name={provider.name}
-										serviceProvider={provider.id}
+
 										domain={provider.domain ?? undefined}
 										width={40}
 										height={40}
@@ -235,23 +206,16 @@ export function AddRecurringDialog({
 						<Label>
 							Name <span className="text-error">*</span>
 						</Label>
-						{formData.isCustom ? (
-							<ServiceAutocomplete
-								value={formData.name}
-								onChange={(name, domain) => {
-									setFormData({ ...formData, name });
-									if (domain) {
-										setSelectedDomain(domain);
-									}
-								}}
-								placeholder="Search services (e.g., Jira, Notion, Figma)"
-							/>
-						) : (
-							<Input
-								value={formData.name}
-								onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-								placeholder={isTransfer ? "TFSA contribution, savings, etc." : "Netflix, Rent, etc."}
-								className="h-10"
+						<Input
+							value={formData.name}
+							onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+							placeholder={isTransfer ? "TFSA contribution, savings, etc." : "Netflix, Rent, etc."}
+							className="h-10"
+						/>
+						{!isTransfer && (
+							<RecurringLogoPicker
+								domain={formData.logoDomain}
+								onChange={(logoDomain) => setFormData({ ...formData, logoDomain })}
 							/>
 						)}
 					</div>

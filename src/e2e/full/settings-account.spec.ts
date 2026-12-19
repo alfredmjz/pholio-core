@@ -46,7 +46,7 @@ test("the number format and currency apply across the app", async ({ page }) => 
 	await expect(page.getByText(/^0\s€$/).first()).toBeVisible();
 });
 
-test("the bell's dot shows unread reminders and releases until they're seen", async ({ page }) => {
+test("the bell marks reminders and releases as unread until seen", { tag: "@smoke" }, async ({ page }) => {
 	const userId = await signInNewUser(page, "bell");
 	const admin = adminClient();
 	// What the daily job would add for a bill due soon, and a user who last looked before the latest release.
@@ -70,7 +70,7 @@ test("the bell's dot shows unread reminders and releases until they're seen", as
 	await bell.click();
 	const show = page.getByRole("radiogroup", { name: "Show" });
 	await expect(show.getByRole("radio", { name: "Account, unread" })).toBeVisible();
-	await expect(page.getByRole("link", { name: /E2E Hydro/ })).toContainText("Bill, $82.40");
+	await expect(page.getByRole("link", { name: /E2E Hydro/ })).toContainText("Bill of $82.40 due");
 	await show.getByRole("radio", { name: "What's new, unread" }).click();
 	await page.keyboard.press("Escape");
 

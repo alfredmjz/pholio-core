@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for overdraft, NSF and over-limit fees (migration 012).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- pg_temp.post() writes a ledger row the way the server actions do: insert the row, then move the

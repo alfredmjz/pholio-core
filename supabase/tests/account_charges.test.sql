@@ -1,7 +1,7 @@
 -- ============================================================================
 -- pgTAP tests for account charges (migration 012): monthly fees with a minimum-balance waiver,
 -- yearly fees, catching up missed months, and per-cash-advance fees.
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 -- ============================================================================
 BEGIN;

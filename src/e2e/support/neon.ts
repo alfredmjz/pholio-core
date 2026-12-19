@@ -1,19 +1,10 @@
 import { randomBytes, createHash } from "node:crypto";
 import { identity } from "@/lib/neon/identity";
 import { createAdminClient } from "@/lib/supabase/server";
+import { assertTestEnvironment } from "./test-environment";
 
 export function adminClient() {
-	const localCI = process.env.GITHUB_ACTIONS === "true" && process.env.PHOLIO_TEST_PROJECT === "local-ci";
-	const host = localCI ? "127.0.0.1" : "ep-odd-field-aqllhkho.c-8.us-east-1.aws.neon.tech";
-	if (
-		new URL(process.env.PGRST_DB_URI!).hostname !== host ||
-		(!localCI && process.env.PHOLIO_TEST_PROJECT !== "shiny-shadow-84437382") ||
-		new URL(process.env.IDENTITY_DATABASE_URL!).hostname !== host ||
-		process.env.PHOLIO_DIRECT !== "true" ||
-		process.env.POSTGREST_URL !== "http://127.0.0.1:55875" ||
-		process.env.RESEND_API_KEY
-	)
-		throw Error("Requires the isolated Pholio test environment");
+	assertTestEnvironment(process.env);
 	const sql = identity();
 	return Object.assign(createAdminClient(), {
 		auth: {

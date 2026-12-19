@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for editing transfers (migration 016).
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 --
 -- Transfers are written the way createUnifiedTransaction writes them: a +amount budget row

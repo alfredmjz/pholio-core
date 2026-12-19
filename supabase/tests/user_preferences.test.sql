@@ -1,7 +1,7 @@
 -- ============================================================================
 -- pgTAP tests for user preferences and the reminder send log (migration 009),
 -- and for deleting an account from Settings, which deletes the auth user.
--- Run against the local Supabase with `bun run test:db` from src/ (supabase test db).
+-- Run on disposable PostgreSQL with bun run test:db from src/.
 -- Everything runs in one transaction and is rolled back.
 -- ============================================================================
 BEGIN;

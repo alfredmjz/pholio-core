@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, test, mock } from "bun:test";
 import { SignJWT } from "jose";
-import { signedReminder } from "@/lib/qstash-reminders";
+import { signedJob } from "@/lib/qstash-jobs";
 import { validEndpoint } from "@/lib/web-push";
 import { toPreferenceColumns, toUserPreferences } from "@/app/settings/preferences";
 
@@ -32,19 +32,22 @@ async function request(body: string, secret = key) {
 }
 test("QStash verifies the raw body, signing key and destination before execution", async () => {
 	const run = mock(async () => {});
-	const handle = signedReminder(path, run);
+	const handle = signedJob(path, run);
 	expect((await handle(await request("changed"))).status).toBe(401);
 	expect((await handle(await request("{}", "other"))).status).toBe(401);
-	expect((await signedReminder(path + "2", run)(await request("{}"))).status).toBe(401);
+	expect((await signedJob(path + "2", run)(await request("{}"))).status).toBe(401);
 	expect(run).not.toHaveBeenCalled();
 	expect((await handle(await request("{}", key + "2"))).status).toBe(204);
 	expect(run).toHaveBeenCalledTimes(1);
 });
 test("disabled environments do no work and retryable failures return 503", async () => {
-	const handle = signedReminder(path, async () => {
+	const handle = signedJob(path, async () => {
 		throw Error("temporary");
 	});
 	expect((await handle(await request("{}"))).status).toBe(503);
+	process.env.VERCEL_ENV = "preview";
+	expect((await handle(await request("{}"))).status).toBe(404);
+	process.env.VERCEL_ENV = "production";
 	delete process.env.QSTASH_CURRENT_SIGNING_KEY;
 	expect((await handle(await request("{}"))).status).toBe(503);
 	process.env.NEXT_PUBLIC_USE_SAMPLE_DATA = "true";

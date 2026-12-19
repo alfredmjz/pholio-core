@@ -40,6 +40,7 @@ export async function processGlobalMonthlyInterest(): Promise<{ success: boolean
 		const period = `${getTodayDateString().slice(0, 7)}-01`;
 		const posted = await accountsWithInterest(supabase, period);
 		let processedCount = 0;
+		let failed = false;
 
 		for (const account of accounts ?? []) {
 			if (posted.has(account.id)) continue;
@@ -61,11 +62,16 @@ export async function processGlobalMonthlyInterest(): Promise<{ success: boolean
 				);
 				if (isNew) processedCount++;
 			} catch (err) {
+				failed = true;
 				Logger.error(`Failed to process interest for account ${account.id}`, { error: err });
 			}
 		}
 
-		processedCount += await chargeOverdraftInterest(supabase, period, posted);
+		const overdraft = await chargeOverdraftInterest(supabase, period, posted);
+		processedCount += overdraft.charged;
+		if (failed || overdraft.failed) {
+			return { success: false, processed: processedCount, error: "Some accounts could not be processed" };
+		}
 
 		return { success: true, processed: processedCount };
 	} catch (error) {
@@ -110,7 +116,7 @@ async function chargeOverdraftInterest(
 	supabase: ReturnType<typeof createAdminClient>,
 	period: string,
 	posted: Set<string>
-): Promise<number> {
+): Promise<{ charged: number; failed: boolean }> {
 	const { data: accounts, error } = await supabase
 		.from("accounts")
 		.select("id, current_balance, overdraft_interest_rate")
@@ -121,10 +127,11 @@ async function chargeOverdraftInterest(
 
 	if (error) {
 		Logger.error("Error fetching overdrawn accounts for interest", { error });
-		return 0;
+		return { charged: 0, failed: true };
 	}
 
 	let charged = 0;
+	let failed = false;
 	for (const account of accounts ?? []) {
 		if (posted.has(account.id)) continue;
 		const amount = overdraftInterest(Number(account.current_balance), Number(account.overdraft_interest_rate));
@@ -132,10 +139,11 @@ async function chargeOverdraftInterest(
 		try {
 			if (await postInterest(supabase, account.id, amount, "Overdraft interest", period)) charged++;
 		} catch (err) {
+			failed = true;
 			Logger.error(`Failed to charge overdraft interest for account ${account.id}`, { error: err });
 		}
 	}
-	return charged;
+	return { charged, failed };
 }
 
 /**
@@ -164,8 +172,14 @@ async function postInterest(
 }
 
 /** Accounts that already have an interest row for the month starting on `period`. */
-async function accountsWithInterest(supabase: ReturnType<typeof createAdminClient>, period: string): Promise<Set<string>> {
-	const { data, error } = await supabase.from("account_transactions").select("account_id").eq("interest_period", period);
+async function accountsWithInterest(
+	supabase: ReturnType<typeof createAdminClient>,
+	period: string
+): Promise<Set<string>> {
+	const { data, error } = await supabase
+		.from("account_transactions")
+		.select("account_id")
+		.eq("interest_period", period);
 	if (error) throw error;
 	return new Set((data ?? []).map((row) => row.account_id as string));
 }

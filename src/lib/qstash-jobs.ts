@@ -2,7 +2,7 @@ import { Receiver } from "@upstash/qstash";
 import { siteOrigin } from "@/lib/neon/site-origin";
 import { Logger } from "@/lib/logger";
 
-export function signedReminder(path: string, run: (body: string) => Promise<void>) {
+export function signedJob(path: string, run: (body: string) => Promise<void>) {
 	return async function POST(request: Request) {
 		if (process.env.VERCEL_ENV === "preview" || process.env.NEXT_PUBLIC_USE_SAMPLE_DATA === "true")
 			return new Response(null, { status: 404 });
@@ -20,7 +20,7 @@ export function signedReminder(path: string, run: (body: string) => Promise<void
 			await run(body);
 			return new Response(null, { status: 204 });
 		} catch {
-			Logger.error("Reminder job failed", { path });
+			Logger.error("QStash job failed", { path });
 			return new Response(null, { status: 503 });
 		}
 	};

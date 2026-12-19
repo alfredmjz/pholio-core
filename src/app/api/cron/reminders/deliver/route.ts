@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { signedReminder } from "@/lib/qstash-reminders";
+import { signedJob } from "@/lib/qstash-jobs";
 import { deliverReminder } from "@/lib/reminder-delivery";
-export const POST = signedReminder("/api/cron/reminders/deliver", async (body) => {
+export const POST = signedJob("/api/cron/reminders/deliver", async (body) => {
 	const { deliveryId } = z.object({ deliveryId: z.uuid() }).parse(JSON.parse(body));
 	await deliverReminder(deliveryId);
 });

@@ -1,6 +1,7 @@
 // Called only by the disposable PostgreSQL smoke harness, before the application starts.
 import assert from "node:assert/strict";
 import postgres from "postgres";
+import { checkScheduledJobs } from "./test-scheduled-jobs";
 import { scheduleReminders } from "@/lib/reminder-outbox";
 import { mock } from "bun:test";
 import { database } from "@/lib/neon/transport";
@@ -95,6 +96,7 @@ try {
 	assert.equal((await sql`select status from notification_deliveries where id=${push}`)[0].status, "skipped");
 	await sql`delete from auth.sessions where user_id=${uid}`;
 	assert.equal((await sql`select id from push_subscriptions where user_id=${uid}`).length, 0);
+	await checkScheduledJobs(sql, uid);
 	console.info("Reminder scheduling, retries, replay, cancellation and sign-out passed");
 } finally {
 	await sql`delete from auth.users where id=${uid}`;

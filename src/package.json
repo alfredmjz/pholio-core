@@ -19,7 +19,7 @@
 		"e2e:ui": "playwright test --ui",
 		"e2e:report": "playwright show-report",
 		"e2e:db": "bun run neon:gateway",
-		"cron": "bun scripts/run-cron.ts",
+		"jobs:setup": "bun scripts/schedule-jobs.ts",
 		"hooks:install": "git config core.hooksPath .githooks",
 		"logo:icon": "bun scripts/generate-logo-icon.ts"
 	},
